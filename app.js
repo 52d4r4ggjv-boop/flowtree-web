@@ -1,5 +1,6 @@
 const STORAGE_KEY_V2 = "flowtree_state_v2";
 const STORAGE_KEY_V1 = "flowtree_state_v1";
+const WORKSPACE_DEMO_KEY = "flowtree_workspace_demo_v0";
 const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
@@ -43,6 +44,204 @@ const historyLabels = {
   unflagged: "取消当前任务",
 };
 
+const workspaceNoteTypeLabels = {
+  idea: "想法",
+  reference: "资料",
+  stuck: "卡点",
+  progress: "进展",
+  decision: "决策",
+  next: "下次继续",
+};
+
+const workspaceItems = [
+  {
+    id: "item-yuanfudao-metrics",
+    title: "整理数据指标和反思",
+    threadId: "thread-yuanfudao",
+    threadName: "猿辅导实习",
+    isForeground: true,
+    isToday: true,
+    lastStoppedSummary: "已补完项目背景和用户问题，指标口径还不够清楚。",
+    nextStep: "补一版「数据指标 + 设计反思」描述。",
+    blocker: "不知道如何把反思说得更有业务说服力。",
+    timePressure: "7 月 10 日前整理进作品集。",
+    updatedAt: "6/19 15:17",
+    localPath: ["猿辅导实习", "项目复盘", "整理数据指标和反思"],
+    children: ["找出 NPS 变化", "补投诉率口径", "写反思段落"],
+    contextCards: [
+      {
+        id: "context-yuanfudao-1",
+        content: "已补完项目背景和用户问题。现在主要缺的是数据指标口径：NPS、投诉率、学习完成率之间要选出最能支撑设计反思的两三个点，避免写成流水账。",
+        createdAt: "6/24 13:38",
+      },
+    ],
+    notes: [
+      {
+        id: "note-yuanfudao-1",
+        content: "测试需注意：机制&数值：数值是否按规范文档。连签、金币、经验、不同账号关卡独立等都需要补测。",
+        createdAt: "6/24 13:38",
+        isSystem: false,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+      {
+        id: "note-yuanfudao-2",
+        content: "取消当前任务",
+        createdAt: "6/19 15:17",
+        isSystem: true,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+      {
+        id: "note-yuanfudao-3",
+        content: "设为当前任务",
+        createdAt: "6/18 15:00",
+        isSystem: true,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+    ],
+  },
+  {
+    id: "item-flowtree-ia",
+    title: "梳理 GZT / DL 信息结构",
+    threadId: "thread-flowtree",
+    threadName: "FlowTree 产品设计",
+    isForeground: false,
+    isToday: true,
+    lastStoppedSummary: "已确认工作台不是项目总览，而是用户插旗后的当前推进项集合。",
+    nextStep: "把 Demo 页面改成 GZT 卡片和 DL 三栏正在做面板。",
+    blocker: "记录、断点、卡点三个入口还需要在视觉上进一步收束。",
+    timePressure: "本周先完成可点击 Demo。",
+    updatedAt: "6/24 10:22",
+    localPath: ["FlowTree 产品设计", "新版工作台", "GZT / DL 信息结构"],
+    children: ["收敛 GZT 卡片字段", "画出 DL 三栏结构", "隐藏系统日志"],
+    contextCards: [
+      {
+        id: "context-flowtree-1",
+        content: "我们最终确认：GZT 展示用户插旗后的当前推进项，DL 不再是任务详情页，而是用户回来继续工作的现场。下一版要让用户进入 DL 后直接看到上次最后一张记录，并从那里续写。",
+        createdAt: "6/24 11:08",
+      },
+    ],
+    notes: [
+      {
+        id: "note-flowtree-1",
+        content: "GZT 只负责扫视和选择，DL 才负责沉浸推进。卡片标题必须是当前推进项，不是线程名。",
+        createdAt: "6/24 10:22",
+        isSystem: false,
+        hasLink: false,
+        hasImage: false,
+        tags: ["产品判断"],
+      },
+      {
+        id: "note-flowtree-2",
+        content: "DL 的主视觉应该是下一步、上次做到、卡点，而不是富文本编辑器。",
+        createdAt: "6/24 11:08",
+        isSystem: false,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+      {
+        id: "note-flowtree-3",
+        content: "加入今日",
+        createdAt: "6/23 16:01",
+        isSystem: true,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+    ],
+  },
+  {
+    id: "item-thesis-scale",
+    title: "查找意义建构相关量表",
+    threadId: "thread-thesis",
+    threadName: "毕业论文",
+    isForeground: false,
+    isToday: false,
+    lastStoppedSummary: "已把方向收束到 AI 旅后叙事和意义建构，但变量关系还没稳定。",
+    nextStep: "查找意义建构、心理幸福感、叙事相关量表，并记录可用维度。",
+    blocker: "不知道该把 AI 定义为工具、自变量还是干预机制。",
+    timePressure: "下周三前需要向导师汇报。",
+    updatedAt: "6/23 21:40",
+    localPath: ["毕业论文", "理论与量表", "查找意义建构相关量表"],
+    children: ["查 meaning-making scale", "整理心理幸福感量表", "对比旅后叙事研究"],
+    contextCards: [
+      {
+        id: "context-thesis-1",
+        content: "方向暂时收束到 AI 旅后叙事和意义建构。下一步不是继续泛泛搜 AI 旅游，而是先把意义建构、心理幸福感、叙事加工三个量表体系列出来，再判断变量关系。",
+        createdAt: "6/23 21:40",
+      },
+    ],
+    notes: [
+      {
+        id: "note-thesis-1",
+        content: "AI 叙事脚手架可能比自动生成故事更关键，量表要能解释用户如何重新组织旅后经验。",
+        createdAt: "6/23 21:40",
+        isSystem: false,
+        hasLink: true,
+        hasImage: false,
+        tags: ["研究"],
+      },
+      {
+        id: "note-thesis-2",
+        content: "来源：manual",
+        createdAt: "6/22 09:20",
+        isSystem: true,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+    ],
+  },
+  {
+    id: "item-portfolio-order",
+    title: "确定作品集项目展示顺序",
+    threadId: "thread-portfolio",
+    threadName: "求职作品集",
+    isForeground: false,
+    isToday: false,
+    lastStoppedSummary: "已有 FlowTree、数学游戏、AI 旅后整理几个素材，但主线还不够清楚。",
+    nextStep: "排一版项目顺序，并给每个项目写一句展示目的。",
+    blocker: "担心作品集只像 UI 展示，不能体现产品判断和真实推进能力。",
+    timePressure: "6 月 25 日前需要投递一版。",
+    updatedAt: "6/21 18:05",
+    localPath: ["求职作品集", "结构设计", "确定作品集项目展示顺序"],
+    children: ["列出候选项目", "定义每个项目的展示目的", "删掉重复案例"],
+    contextCards: [
+      {
+        id: "context-portfolio-1",
+        content: "作品集不能只展示 UI，需要把每个项目为什么做、怎么判断、怎么取舍、最后验证了什么讲清楚。FlowTree 可以放在最前面，但要避免看起来只是个人效率工具。",
+        createdAt: "6/21 18:05",
+      },
+    ],
+    notes: [
+      {
+        id: "note-portfolio-1",
+        content: "作品集不能只展示界面，需要展示：问题判断、约束、取舍、验证结果和复盘。",
+        createdAt: "6/21 18:05",
+        isSystem: false,
+        hasLink: false,
+        hasImage: true,
+        tags: [],
+      },
+      {
+        id: "note-portfolio-2",
+        content: "删除任务",
+        createdAt: "6/20 12:19",
+        isSystem: true,
+        hasLink: false,
+        hasImage: false,
+        tags: [],
+      },
+    ],
+  },
+];
+
 const sampleInput = "我今天要补简历，论文也得定题，猿辅导项目复盘这周要推进。我有点乱，但不想把情侣 App 的想法丢掉。";
 
 let cloudClient = null;
@@ -65,10 +264,12 @@ let boardOrigin = "boards";
 let taskNoteDraftImages = {};
 let draggedTaskId = null;
 let lastDeletedStateSnapshot = null;
+let workspaceDemo = loadWorkspaceDemoState();
 
 const primaryRouteMeta = {
   home: { label: "首页", title: "首页" },
   doing: { label: "正在做", title: "正在做" },
+  workspaceDemo: { label: "正在做", title: "正在做" },
   notes: { label: "记事本", title: "记事本" },
   boards: { label: "总任务看板", title: "总任务看板" },
   daily: { label: "今日任务", title: "今日任务" },
@@ -195,7 +396,15 @@ function getRoute() {
   if (parts[0] === "board") {
     return { name: "board", projectId: parts[1] || null, taskId: parts[2] || null };
   }
-  if (["home", "pending", "doing", "notes", "boards", "daily"].includes(parts[0])) {
+  if (parts[0] === "doing") {
+    if (parts[1] === "item" || parts[1] === "thread") return { name: "workspaceThread", itemId: parts[2] || null, threadId: parts[2] || null, workspaceRoot: "doing" };
+    return { name: "doing" };
+  }
+  if (parts[0] === "workspace-demo") {
+    if (parts[1] === "item" || parts[1] === "thread") return { name: "workspaceThread", itemId: parts[2] || null, threadId: parts[2] || null, workspaceRoot: "workspace-demo" };
+    return { name: "workspaceDemo" };
+  }
+  if (["home", "pending", "notes", "boards", "daily"].includes(parts[0])) {
     return { name: parts[0] };
   }
   return { name: "home" };
@@ -228,6 +437,48 @@ function loadState() {
   const initial = createInitialState();
   localStorage.setItem(getLocalStateKey(), JSON.stringify(initial));
   return initial;
+}
+
+function loadWorkspaceDemoState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKSPACE_DEMO_KEY) || "null");
+    return {
+      foregroundId: saved?.foregroundId || "inbox",
+      floatingOpen: Boolean(saved?.floatingOpen),
+      selectedTaskId: saved?.selectedTaskId || "",
+      itemFields: saved?.itemFields && typeof saved.itemFields === "object" ? saved.itemFields : {},
+      searchOpen: Boolean(saved?.searchOpen),
+      recordSearch: saved?.recordSearch || "",
+      recordFilter: saved?.recordFilter || "all",
+      recentSearches: Array.isArray(saved?.recentSearches) ? saved.recentSearches.slice(0, 5) : [],
+      composerItemId: saved?.composerItemId || "",
+      editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
+      expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
+      records: Array.isArray(saved?.records) ? saved.records : [],
+      contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
+    };
+  } catch (error) {
+    console.warn("Workspace demo state could not be loaded", error);
+    return {
+      foregroundId: "inbox",
+      floatingOpen: false,
+      selectedTaskId: "",
+      itemFields: {},
+      searchOpen: false,
+      recordSearch: "",
+      recordFilter: "all",
+      recentSearches: [],
+      composerItemId: "",
+      editingField: null,
+      expandedRecordIds: [],
+      records: [],
+      contextCards: {},
+    };
+  }
+}
+
+function saveWorkspaceDemoState() {
+  localStorage.setItem(WORKSPACE_DEMO_KEY, JSON.stringify(workspaceDemo));
 }
 
 function getLocalStateKey(userId = cloudUser?.id) {
@@ -1349,7 +1600,9 @@ function render() {
 
   if (route.name === "home") renderHome();
   if (route.name === "pending") renderPending();
-  if (route.name === "doing") renderDoing();
+  if (route.name === "doing") renderWorkspaceDemo();
+  if (route.name === "workspaceDemo") renderWorkspaceDemo();
+  if (route.name === "workspaceThread") renderWorkspaceThread(route);
   if (route.name === "notes") renderNotesPage();
   if (route.name === "boards") renderBoards();
   if (route.name === "daily") renderDaily();
@@ -1359,7 +1612,7 @@ function render() {
 }
 
 function updateNavigation(route) {
-  const primaryName = primaryRouteMeta[route.name] ? route.name : null;
+  const primaryName = route.name === "workspaceThread" || route.name === "workspaceDemo" ? "doing" : primaryRouteMeta[route.name] ? route.name : null;
   document.querySelectorAll("[data-route-link]").forEach((link) => {
     const active = link.dataset.routeLink === primaryName;
     link.classList.toggle("active", active);
@@ -1369,6 +1622,11 @@ function updateNavigation(route) {
 }
 
 function updateDocumentTitle(route) {
+  if (route.name === "workspaceThread") {
+    const item = getWorkspaceItem(route.itemId || route.threadId);
+    document.title = `${item?.title || "正在做"} · FlowTree`;
+    return;
+  }
   if (route.name === "board") {
     const project = getProject(route.projectId);
     const task = getTask(route.taskId);
@@ -1648,6 +1906,587 @@ function renderDoingCard(task) {
       }
     </button>
   `;
+}
+
+function getWorkspaceThreads() {
+  return getWorkspaceItems();
+}
+
+function getWorkspaceItems() {
+  return workspaceItems.map((item) => {
+    const overrides = workspaceDemo.itemFields[item.id] || {};
+    const explicitForeground = workspaceDemo.foregroundId && workspaceDemo.foregroundId !== "inbox";
+    return {
+      ...item,
+      ...overrides,
+      isForeground: explicitForeground ? workspaceDemo.foregroundId === item.id : Boolean(item.isForeground),
+    };
+  });
+}
+
+function getWorkspaceThread(threadId) {
+  return getWorkspaceItem(threadId);
+}
+
+function getWorkspaceItem(itemId) {
+  return getWorkspaceItems().find((item) => item.id === itemId) || null;
+}
+
+function getWorkspaceItemRecords(item, options = {}) {
+  const { includeSystem = false, applySearch = false } = options;
+  const demoRecords = workspaceDemo.records
+    .filter((record) => record.targetId === item.id)
+    .map((record) => ({
+      id: record.id,
+      content: record.content,
+      createdAt: record.createdAt,
+      isSystem: Boolean(record.isSystem),
+      hasLink: Boolean(record.hasLink),
+      hasImage: Boolean(record.hasImage),
+      tags: record.tags || [],
+      source: record.source || "demo",
+    }));
+  let records = [...demoRecords, ...(item.notes || [])].filter((record) => includeSystem || !record.isSystem);
+
+  if (applySearch) records = filterWorkspaceRecordsForSearch(records);
+
+  return records;
+}
+
+function getWorkspaceSystemRecords(item) {
+  return getWorkspaceItemRecords(item, { includeSystem: true }).filter((record) => record.isSystem);
+}
+
+function filterWorkspaceRecordsForSearch(records) {
+  const query = workspaceDemo.recordSearch.trim().toLowerCase();
+  let results = records;
+  if (query) results = results.filter((record) => record.content.toLowerCase().includes(query));
+  if (workspaceDemo.recordFilter === "noTags") results = results.filter((record) => !(record.tags || []).length);
+  if (workspaceDemo.recordFilter === "hasLink") results = results.filter((record) => record.hasLink);
+  if (workspaceDemo.recordFilter === "hasImage") results = results.filter((record) => record.hasImage);
+  return results;
+}
+
+function getWorkspaceContextCards(item) {
+  const savedCards = Array.isArray(workspaceDemo.contextCards?.[item.id]) ? workspaceDemo.contextCards[item.id] : [];
+  return [...(item.contextCards || []), ...savedCards];
+}
+
+function getWorkspaceLatestContextCard(item) {
+  const cards = getWorkspaceContextCards(item);
+  return cards[cards.length - 1] || null;
+}
+
+function getWorkspaceReferenceRecords(item, records) {
+  const cardRecords = getWorkspaceContextCards(item)
+    .slice()
+    .reverse()
+    .map((card) => ({
+      id: card.id,
+      content: card.content,
+      createdAt: card.createdAt,
+      isSystem: false,
+      hasLink: /https?:\/\//i.test(card.content),
+      hasImage: false,
+      tags: [],
+      source: "context-card",
+    }));
+  return [...cardRecords, ...records.filter((record) => record.source !== "context-card")];
+}
+
+function renderWorkspaceDemo() {
+  const items = getWorkspaceItems();
+  els.appView.innerHTML = `
+    <section class="page workspace-demo-page">
+      <header class="page-header workspace-demo-header">
+        <div>
+          <p class="eyebrow">GZT</p>
+          <h1>工作台</h1>
+          <p>这里放你现在摊开的几条线。</p>
+        </div>
+        <div class="page-actions">
+          <button class="secondary-button" type="button" data-action="workspace-demo-noop">添加到工作台</button>
+          <button class="secondary-button" type="button" data-action="workspace-open-float">打开记录浮窗</button>
+        </div>
+      </header>
+
+      <div class="workspace-item-grid">
+        ${items.map(renderWorkspaceThreadCard).join("")}
+      </div>
+
+      ${renderWorkspaceFloatingPanel(items)}
+    </section>
+  `;
+}
+
+function renderWorkspaceThreadCard(item) {
+  return `
+    <article class="workspace-item-card" role="button" tabindex="0" data-action="open-workspace-thread" data-id="${escapeHtml(item.id)}">
+      <div class="workspace-item-card-context">
+        <span>${escapeHtml(item.threadName)}</span>
+        <span class="workspace-chip-row">
+          ${item.isForeground ? `<span class="workspace-chip foreground">当前前台</span>` : ""}
+          ${item.isToday ? `<span class="workspace-chip today">今日推进</span>` : ""}
+        </span>
+      </div>
+      <h2>${escapeHtml(item.title)}</h2>
+      <dl class="workspace-item-fields">
+        <div>
+          <dt>上次做到</dt>
+          <dd>${escapeHtml(item.lastStoppedSummary || "未标记断点")}</dd>
+        </div>
+        <div class="next">
+          <dt>下一步</dt>
+          <dd>${escapeHtml(item.nextStep)}</dd>
+        </div>
+        <div>
+          <dt>卡点 / 未决</dt>
+          <dd>${escapeHtml(item.blocker)}</dd>
+        </div>
+        <div>
+          <dt>时间压力</dt>
+          <dd>${escapeHtml(item.timePressure)}</dd>
+        </div>
+      </dl>
+    </article>
+  `;
+}
+
+function renderWorkspaceThread(route) {
+  const item = getWorkspaceItem(route.itemId || route.threadId);
+  if (!item) {
+    navigate("doing");
+    return;
+  }
+  const items = getWorkspaceItems();
+  const records = getWorkspaceItemRecords(item);
+  const referenceRecords = getWorkspaceReferenceRecords(item, records);
+  const systemRecords = getWorkspaceSystemRecords(item);
+  els.appView.innerHTML = `
+    <section class="page workspace-dl-page">
+      <nav class="workspace-dl-breadcrumb" aria-label="当前位置">
+        <button class="breadcrumb-back" type="button" data-action="workspace-return">工作台</button>
+        <span class="breadcrumb-separator" aria-hidden="true">/</span>
+        <span>${escapeHtml(item.threadName)}</span>
+      </nav>
+
+      <div class="workspace-dl-layout">
+        <aside class="workspace-dl-left panel">
+          ${renderWorkspaceLocalStructure(item)}
+        </aside>
+
+        <main class="workspace-dl-main">
+          <header class="workspace-dl-identity workspace-recovery-bar">
+            <div>
+              <p class="eyebrow">Working Canvas</p>
+              <h1>${escapeHtml(item.title)}</h1>
+              <div class="workspace-chip-row">
+                ${item.isForeground ? `<span class="workspace-chip foreground">当前前台</span>` : ""}
+                ${item.timePressure ? `<span class="workspace-chip pressure">${escapeHtml(item.timePressure)}</span>` : ""}
+                ${item.blocker ? `<span class="workspace-chip stuck">卡住</span>` : ""}
+              </div>
+            </div>
+            <button class="secondary-button" type="button" data-action="workspace-demo-noop">更多</button>
+            <dl class="workspace-recovery-fields">
+              <div>
+                <dt>下一步</dt>
+                <dd>${escapeHtml(item.nextStep || "待补充")}</dd>
+              </div>
+              <div>
+                <dt>上次做到</dt>
+                <dd>${escapeHtml(item.lastStoppedSummary || "未标记断点")}</dd>
+              </div>
+              <div>
+                <dt>卡点</dt>
+                <dd>${escapeHtml(item.blocker || "暂无")}</dd>
+              </div>
+            </dl>
+          </header>
+
+          ${renderWorkspaceWorkingCanvas(item)}
+
+          <div class="workspace-dl-actions">
+            <button class="secondary-button" type="button" data-action="workspace-save-context-card" data-id="${escapeHtml(item.id)}">保存</button>
+            <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="nextStep">修改下一步</button>
+            <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="blocker">标记卡点</button>
+            <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="lastStoppedSummary">标记断点</button>
+            <button class="primary-button" type="button" data-action="workspace-demo-noop">完成</button>
+          </div>
+
+          ${renderWorkspaceInlineEditor(item)}
+
+          <details class="workspace-background panel">
+            <summary>展开背景信息</summary>
+            <p>所属线程：${escapeHtml(item.threadName)}</p>
+            <p>最近更新时间：${escapeHtml(item.updatedAt)}</p>
+          </details>
+        </main>
+
+        <aside class="workspace-dl-right panel">
+          ${renderWorkspaceRecordsPanel(item, referenceRecords, systemRecords)}
+        </aside>
+      </div>
+
+      ${renderWorkspaceFloatingPanel(items)}
+    </section>
+  `;
+  focusWorkspaceCanvasInput();
+}
+
+function renderWorkspaceLocalStructure(item) {
+  return `
+    <div class="section-header">
+      <div>
+        <p class="eyebrow">所在位置</p>
+        <h2>局部结构</h2>
+      </div>
+    </div>
+    <ol class="workspace-local-path">
+      ${item.localPath
+        .map(
+          (part, index) => `
+            <li class="${index === item.localPath.length - 1 ? "current" : ""}">
+              <span>${escapeHtml(part)}</span>
+              ${index === item.localPath.length - 1 ? `<em>当前</em>` : ""}
+            </li>
+          `
+        )
+        .join("")}
+    </ol>
+    <div class="workspace-child-list">
+      <h3>相关子任务</h3>
+      <ul>
+        ${item.children.map((child) => `<li>${escapeHtml(child)}</li>`).join("")}
+      </ul>
+    </div>
+    <button class="secondary-button" type="button" data-action="workspace-demo-noop">查看完整线程</button>
+  `;
+}
+
+function renderWorkspaceWorkingCanvas(item) {
+  const latestCard = getWorkspaceLatestContextCard(item);
+  return `
+    <section class="workspace-canvas panel" aria-label="Working Canvas">
+      <div class="workspace-canvas-head">
+        <div>
+          <p class="eyebrow">Recover / Resume</p>
+          <h2>工作现场</h2>
+        </div>
+        <span>${latestCard ? escapeHtml(latestCard.createdAt) : "没有历史 Card"}</span>
+      </div>
+      <div class="workspace-canvas-body">
+        ${
+          latestCard
+            ? `
+              <article class="workspace-context-card previous">
+                <p>${escapeHtml(latestCard.content)}</p>
+              </article>
+            `
+            : `
+              <article class="workspace-context-card previous empty">
+                <p>还没有保存过工作现场。直接从下面开始写。</p>
+              </article>
+            `
+        }
+        <label class="workspace-canvas-editor">
+          <span>继续输入</span>
+          <textarea id="workspaceCanvasInput" rows="9" placeholder="从这里接着写……"></textarea>
+        </label>
+      </div>
+    </section>
+  `;
+}
+
+function focusWorkspaceCanvasInput() {
+  setTimeout(() => {
+    const input = document.querySelector("#workspaceCanvasInput");
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollIntoView({ block: "center", behavior: "auto" });
+  }, 0);
+}
+
+function renderWorkspaceInlineEditor(item) {
+  if (!workspaceDemo.editingField || workspaceDemo.editingField.itemId !== item.id) return "";
+  const fieldLabels = {
+    nextStep: "下一步",
+    lastStoppedSummary: "上次做到",
+    blocker: "卡点 / 未决",
+  };
+  const field = workspaceDemo.editingField.field;
+  return `
+    <section class="workspace-inline-editor panel">
+      ${renderWorkspaceFocusField(item, field, fieldLabels[field] || "字段", item[field])}
+    </section>
+  `;
+}
+
+function renderWorkspaceFocusField(item, field, label, value) {
+  const editing = workspaceDemo.editingField?.itemId === item.id && workspaceDemo.editingField?.field === field;
+  if (editing) {
+    return `
+      <article class="workspace-focus-card editing">
+        <div class="workspace-focus-card-head">
+          <h2>${escapeHtml(label)}</h2>
+        </div>
+        <textarea id="workspaceFieldDraft" rows="4">${escapeHtml(value)}</textarea>
+        <div class="card-actions">
+          <button class="primary-button" type="button" data-action="workspace-save-field" data-id="${escapeHtml(item.id)}" data-field="${escapeHtml(field)}">保存</button>
+          <button class="secondary-button" type="button" data-action="workspace-cancel-field">取消</button>
+        </div>
+      </article>
+    `;
+  }
+  return `
+    <article class="workspace-focus-card ${field === "nextStep" ? "primary" : ""}">
+      <div class="workspace-focus-card-head">
+        <h2>${escapeHtml(label)}</h2>
+        <button class="small-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="${escapeHtml(field)}">修改</button>
+      </div>
+      <p>${escapeHtml(value || (field === "lastStoppedSummary" ? "未标记断点" : "待补充"))}</p>
+    </article>
+  `;
+}
+
+function renderWorkspaceRecordsPanel(item, records, systemRecords) {
+  return `
+    <div class="workspace-records-head">
+      <div>
+        <p class="eyebrow">最近记录</p>
+        <h2>记录</h2>
+      </div>
+      <button class="icon-button" type="button" data-action="workspace-toggle-search" aria-label="搜索记录">⌕</button>
+    </div>
+    ${workspaceDemo.searchOpen ? renderWorkspaceSearchPanel(item) : ""}
+    ${renderWorkspaceRecordComposer(item)}
+    <div class="workspace-record-feed compact">
+      ${records.length ? records.map(renderWorkspaceRecord).join("") : `<p class="workspace-muted-line">还没有用户记录。</p>`}
+    </div>
+    ${
+      systemRecords.length
+        ? `
+          <details class="workspace-activity-history">
+            <summary>活动历史</summary>
+            <div class="workspace-record-feed compact">
+              ${systemRecords.map(renderWorkspaceSystemRecord).join("")}
+            </div>
+          </details>
+        `
+        : ""
+    }
+  `;
+}
+
+function renderWorkspaceSearchPanel(item) {
+  const results = filterWorkspaceRecordsForSearch(getWorkspaceReferenceRecords(item, getWorkspaceItemRecords(item)));
+  return `
+    <section class="workspace-search-panel">
+      <div class="workspace-search-row">
+        <input id="workspaceRecordSearch" value="${escapeHtml(workspaceDemo.recordSearch)}" placeholder="搜索当前记录" />
+        <button class="secondary-button" type="button" data-action="workspace-run-search">搜索</button>
+      </div>
+      <div class="segmented compact">
+        ${[
+          ["all", "全部"],
+          ["noTags", "无标签"],
+          ["hasLink", "有链接"],
+          ["hasImage", "有图片"],
+        ]
+          .map(([value, label]) => `<button class="${workspaceDemo.recordFilter === value ? "active" : ""}" type="button" data-action="workspace-search-filter" data-value="${value}">${label}</button>`)
+          .join("")}
+      </div>
+      <div class="workspace-recent-searches">
+        <span>最近搜索</span>
+        ${
+          workspaceDemo.recentSearches.length
+            ? workspaceDemo.recentSearches.map((query) => `<button class="small-button" type="button" data-action="workspace-use-search" data-value="${escapeHtml(query)}">${escapeHtml(query)}</button>`).join("")
+            : `<em>无</em>`
+        }
+        <button class="quiet-button" type="button" data-action="workspace-clear-searches">清空</button>
+      </div>
+      <div class="workspace-search-results">
+        ${results.length ? results.map(renderWorkspaceRecord).join("") : `<p class="workspace-muted-line">没有匹配记录。</p>`}
+      </div>
+    </section>
+  `;
+}
+
+function renderWorkspaceRecordComposer(item) {
+  if (workspaceDemo.composerItemId !== item.id) {
+    return `<button class="workspace-record-trigger" type="button" data-action="workspace-open-record-composer" data-id="${escapeHtml(item.id)}">写一条记录……</button>`;
+  }
+  return `
+    <section class="workspace-record-composer">
+      <textarea id="workspaceRecordDraft" rows="4" placeholder="写下进展、资料、想法或断点"></textarea>
+      <div class="card-actions">
+        <button class="primary-button" type="button" data-action="workspace-save-item-record" data-id="${escapeHtml(item.id)}">保存记录</button>
+        <button class="secondary-button" type="button" data-action="workspace-close-record-composer">取消</button>
+      </div>
+    </section>
+  `;
+}
+
+function renderWorkspaceRecord(record) {
+  const expanded = workspaceDemo.expandedRecordIds.includes(record.id);
+  const isLong = record.content.length > 72;
+  return `
+    <article class="workspace-record-item clean">
+      <p class="${expanded ? "" : "clamped"}">${escapeHtml(record.content)}</p>
+      <small>${escapeHtml(record.createdAt)}</small>
+      ${isLong ? `<button class="quiet-button" type="button" data-action="workspace-toggle-record" data-id="${escapeHtml(record.id)}">${expanded ? "收起" : "展开"}</button>` : ""}
+    </article>
+  `;
+}
+
+function renderWorkspaceSystemRecord(record) {
+  return `
+    <article class="workspace-record-item system">
+      <p>${escapeHtml(record.content)}</p>
+      <small>${escapeHtml(record.createdAt)}</small>
+    </article>
+  `;
+}
+
+function syncWorkspaceSearchInput() {
+  const input = document.querySelector("#workspaceRecordSearch");
+  if (input) workspaceDemo.recordSearch = input.value.trim();
+}
+
+function saveWorkspaceField(itemId, field) {
+  const item = getWorkspaceItem(itemId);
+  const value = document.querySelector("#workspaceFieldDraft")?.value.trim() || "";
+  if (!item || !["nextStep", "lastStoppedSummary", "blocker"].includes(field)) return;
+  workspaceDemo.itemFields[itemId] = {
+    ...(workspaceDemo.itemFields[itemId] || {}),
+    [field]: value || (field === "lastStoppedSummary" ? "未标记断点" : "待补充"),
+  };
+  workspaceDemo.editingField = null;
+  saveWorkspaceDemoState();
+  render();
+}
+
+function saveWorkspaceItemRecord(itemId) {
+  const item = getWorkspaceItem(itemId);
+  const content = document.querySelector("#workspaceRecordDraft")?.value.trim() || "";
+  if (!item || !content) {
+    showToast("先写一点内容。");
+    return;
+  }
+  workspaceDemo.records.unshift({
+    id: createId("workspace_record"),
+    targetId: itemId,
+    type: "progress",
+    content,
+    createdAt: formatDateTime(nowIso()),
+    isSystem: false,
+    hasLink: /https?:\/\//i.test(content),
+    hasImage: false,
+    tags: unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1))),
+  });
+  workspaceDemo.composerItemId = "";
+  saveWorkspaceDemoState();
+  render();
+}
+
+function saveWorkspaceContextCard(itemId) {
+  const item = getWorkspaceItem(itemId);
+  const content = document.querySelector("#workspaceCanvasInput")?.value.trim() || "";
+  if (!item || !content) {
+    showToast("先写一点内容。");
+    return;
+  }
+  const latestCard = getWorkspaceLatestContextCard(item);
+  const card = {
+    id: createId("context_card"),
+    itemId,
+    content,
+    createdAt: formatDateTime(nowIso()),
+    continuedFrom: latestCard?.id || "",
+  };
+  workspaceDemo.contextCards = {
+    ...(workspaceDemo.contextCards || {}),
+    [itemId]: [...(workspaceDemo.contextCards?.[itemId] || []), card],
+  };
+  workspaceDemo.records.unshift({
+    id: createId("workspace_record"),
+    targetId: itemId,
+    type: "progress",
+    content,
+    createdAt: card.createdAt,
+    isSystem: false,
+    hasLink: /https?:\/\//i.test(content),
+    hasImage: false,
+    tags: unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1))),
+    source: "context-card",
+  });
+  saveWorkspaceDemoState();
+  render();
+}
+
+function renderWorkspaceFloatingPanel(items) {
+  const foregroundItem = items.find((item) => item.isForeground);
+  const selectedTarget = items.some((item) => item.id === workspaceDemo.foregroundId) ? workspaceDemo.foregroundId : foregroundItem?.id || "inbox";
+  if (!workspaceDemo.floatingOpen) {
+    return `
+      <button class="workspace-floating-button" type="button" data-action="workspace-toggle-float" aria-label="打开工作台记录浮窗">
+        <span>#</span>
+        <strong>记录</strong>
+      </button>
+    `;
+  }
+  return `
+    <aside class="workspace-floating-panel" aria-label="工作台记录浮窗">
+      <header>
+        <strong>快速记录</strong>
+        <button class="icon-button" type="button" data-action="workspace-toggle-float" aria-label="收起工作台记录浮窗">×</button>
+      </header>
+      <label>
+        当前归属
+        <select id="workspaceFloatTarget">
+          ${items.map((item) => `<option value="${escapeHtml(item.id)}" ${selectedTarget === item.id ? "selected" : ""}>${escapeHtml(item.title)}</option>`).join("")}
+          <option value="inbox" ${selectedTarget === "inbox" ? "selected" : ""}>先放入 Inbox</option>
+        </select>
+      </label>
+      <label>
+        记录类型
+        <select id="workspaceFloatType">
+          ${Object.entries(workspaceNoteTypeLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
+        </select>
+      </label>
+      <label>
+        内容
+        <textarea id="workspaceFloatContent" rows="5" placeholder="写下断点、卡点、资料或下一步"></textarea>
+      </label>
+      <button class="primary-button" type="button" data-action="workspace-save-note">保存记录</button>
+    </aside>
+  `;
+}
+
+function saveWorkspaceFloatingNote() {
+  const targetId = document.querySelector("#workspaceFloatTarget")?.value || "inbox";
+  const type = document.querySelector("#workspaceFloatType")?.value || "idea";
+  const content = document.querySelector("#workspaceFloatContent")?.value.trim() || "";
+  if (!content) {
+    showToast("先写一点内容。");
+    return;
+  }
+  workspaceDemo.records.unshift({
+    id: createId("workspace_record"),
+    targetId,
+    type,
+    content,
+    createdAt: formatDateTime(nowIso()),
+    isSystem: false,
+    hasLink: /https?:\/\//i.test(content),
+    hasImage: false,
+    tags: unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1))),
+  });
+  workspaceDemo.foregroundId = targetId;
+  workspaceDemo.floatingOpen = false;
+  saveWorkspaceDemoState();
+  showToast(targetId === "inbox" ? "已保存到 Demo Inbox。" : "已保存到当前推进项。");
+  render();
 }
 
 function getNotesOverview() {
@@ -2607,6 +3446,10 @@ function selectProjectRoot(projectId) {
 
 function goBack() {
   const route = getRoute();
+  if (route.name === "workspaceThread") {
+    navigate(route.workspaceRoot || "doing");
+    return;
+  }
   if (route.name === "board") {
     returnFromBoard();
     return;
@@ -4094,6 +4937,96 @@ async function handleAction(action, trigger) {
   }
   if (action === "confirm-pending-task") confirmPendingTask(id);
   if (action === "confirm-pending-note") confirmPendingNote(id);
+  if (action === "open-workspace-thread") navigate(`doing/item/${id}`);
+  if (action === "workspace-return") navigate(getRoute().workspaceRoot || "doing");
+  if (action === "workspace-select-task") {
+    workspaceDemo.selectedTaskId = id;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-close-task") {
+    workspaceDemo.selectedTaskId = "";
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-toggle-float" || action === "workspace-open-float") {
+    workspaceDemo.floatingOpen = action === "workspace-open-float" ? true : !workspaceDemo.floatingOpen;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-open-float-for") {
+    workspaceDemo.foregroundId = id || "inbox";
+    workspaceDemo.floatingOpen = true;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-set-foreground") {
+    workspaceDemo.foregroundId = id || "inbox";
+    saveWorkspaceDemoState();
+    showToast("已设为 Demo 当前前台。");
+    render();
+  }
+  if (action === "workspace-edit-field") {
+    workspaceDemo.editingField = { itemId: id, field: trigger.dataset.field };
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-save-field") saveWorkspaceField(id, trigger.dataset.field);
+  if (action === "workspace-cancel-field") {
+    workspaceDemo.editingField = null;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-open-record-composer") {
+    workspaceDemo.composerItemId = id;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-close-record-composer") {
+    workspaceDemo.composerItemId = "";
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-save-item-record") saveWorkspaceItemRecord(id);
+  if (action === "workspace-save-context-card") saveWorkspaceContextCard(id);
+  if (action === "workspace-toggle-search") {
+    syncWorkspaceSearchInput();
+    workspaceDemo.searchOpen = !workspaceDemo.searchOpen;
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-search-filter") {
+    syncWorkspaceSearchInput();
+    workspaceDemo.recordFilter = trigger.dataset.value || "all";
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-run-search") {
+    syncWorkspaceSearchInput();
+    if (workspaceDemo.recordSearch) workspaceDemo.recentSearches = unique([workspaceDemo.recordSearch, ...workspaceDemo.recentSearches]).slice(0, 5);
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-use-search") {
+    workspaceDemo.recordSearch = trigger.dataset.value || "";
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-clear-searches") {
+    workspaceDemo.recentSearches = [];
+    workspaceDemo.recordSearch = "";
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-toggle-record") {
+    workspaceDemo.expandedRecordIds = workspaceDemo.expandedRecordIds.includes(id)
+      ? workspaceDemo.expandedRecordIds.filter((recordId) => recordId !== id)
+      : [...workspaceDemo.expandedRecordIds, id];
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-save-note") saveWorkspaceFloatingNote();
+  if (action === "workspace-demo-noop") showToast("这个操作稍后接入正式数据。");
   if (action === "add-project") openAddProjectForm();
   if (action === "open-project") openProject(id);
   if (action === "open-doing-task" || action === "open-note-task") {
@@ -4322,6 +5255,10 @@ function handleInput(event) {
     saveState();
     clearTimeout(event.target._searchTimer);
     event.target._searchTimer = setTimeout(() => refreshNotesSurface(true), 180);
+  }
+  if (event.target.id === "workspaceRecordSearch") {
+    workspaceDemo.recordSearch = event.target.value;
+    saveWorkspaceDemoState();
   }
 }
 
