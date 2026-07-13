@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FlowTree 任务树洞</title>
-    <link rel="stylesheet" href="styles.css?v=20260706-restore" />
+    <link rel="stylesheet" href="styles.css?v=20260712-local-backup" />
   </head>
   <body>
     <header class="app-header">
@@ -32,9 +32,13 @@
         </button>
         <button class="icon-button" type="button" data-action="go-back" title="返回上一个界面" aria-label="返回上一个界面">←</button>
         <button class="timer-status hidden" id="headerTimer" type="button" data-action="open-running-task"></button>
+        <button class="backup-button" type="button" data-action="import-backup">导入</button>
+        <button class="backup-button" type="button" data-action="export-backup">导出</button>
         <button class="icon-button" type="button" data-action="reset-demo" title="重置示例数据" aria-label="重置示例数据">↺</button>
       </div>
     </header>
+
+    <input class="hidden" id="backupFileInput" type="file" accept="application/json,.json" />
 
     <main class="app-main" id="appView" tabindex="-1"></main>
 
@@ -128,6 +132,6 @@
     <script>
       if (!location.hash) location.hash = "#/doing";
     </script>
-    <script src="app.js?v=20260706-restore"></script>
+    <script src="app.js?v=20260712-local-backup"></script>
   </body>
 </html>

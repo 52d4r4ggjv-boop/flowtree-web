@@ -1,6 +1,7 @@
 const STORAGE_KEY_V2 = "flowtree_state_v2";
 const STORAGE_KEY_V1 = "flowtree_state_v1";
 const WORKSPACE_DEMO_KEY = "flowtree_workspace_demo_v0";
+const BACKUP_SCHEMA_VERSION = 1;
 const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
@@ -44,15 +45,6 @@ const historyLabels = {
   unflagged: "取消当前任务",
 };
 
-const workspaceNoteTypeLabels = {
-  idea: "想法",
-  reference: "资料",
-  stuck: "卡点",
-  progress: "进展",
-  decision: "决策",
-  next: "下次继续",
-};
-
 const workspaceItems = [
   {
     id: "item-yuanfudao-metrics",
@@ -67,7 +59,7 @@ const workspaceItems = [
     timePressure: "7 月 10 日前整理进作品集。",
     updatedAt: "6/19 15:17",
     localPath: ["猿辅导实习", "项目复盘", "整理数据指标和反思"],
-    children: ["找出 NPS 变化", "补投诉率口径", "写反思段落"],
+    children: [],
     contextCards: [
       {
         id: "context-yuanfudao-1",
@@ -118,7 +110,7 @@ const workspaceItems = [
     timePressure: "本周先完成可点击 Demo。",
     updatedAt: "6/24 10:22",
     localPath: ["FlowTree 产品设计", "新版工作台", "GZT / DL 信息结构"],
-    children: ["收敛 GZT 卡片字段", "画出 DL 三栏结构", "隐藏系统日志"],
+    children: [],
     contextCards: [
       {
         id: "context-flowtree-1",
@@ -169,7 +161,7 @@ const workspaceItems = [
     timePressure: "下周三前需要向导师汇报。",
     updatedAt: "6/23 21:40",
     localPath: ["毕业论文", "理论与量表", "查找意义建构相关量表"],
-    children: ["查 meaning-making scale", "整理心理幸福感量表", "对比旅后叙事研究"],
+    children: [],
     contextCards: [
       {
         id: "context-thesis-1",
@@ -211,7 +203,7 @@ const workspaceItems = [
     timePressure: "6 月 25 日前需要投递一版。",
     updatedAt: "6/21 18:05",
     localPath: ["求职作品集", "结构设计", "确定作品集项目展示顺序"],
-    children: ["列出候选项目", "定义每个项目的展示目的", "删掉重复案例"],
+    children: [],
     contextCards: [
       {
         id: "context-portfolio-1",
@@ -264,6 +256,7 @@ let boardOrigin = "boards";
 let taskNoteDraftImages = {};
 let draggedTaskId = null;
 let lastDeletedStateSnapshot = null;
+let pendingBackupImport = null;
 let workspaceDemo = loadWorkspaceDemoState();
 
 const primaryRouteMeta = {
@@ -295,6 +288,7 @@ const els = {
   formActions: document.querySelector("#formActions"),
   toast: document.querySelector("#toast"),
   taskContextMenu: document.querySelector("#taskContextMenu"),
+  backupFileInput: document.querySelector("#backupFileInput"),
   authGate: document.querySelector("#authGate"),
   authTitle: document.querySelector("#authTitle"),
   authCopy: document.querySelector("#authCopy"),
@@ -442,43 +436,32 @@ function loadState() {
 function loadWorkspaceDemoState() {
   try {
     const saved = JSON.parse(localStorage.getItem(WORKSPACE_DEMO_KEY) || "null");
-    return {
-      foregroundId: saved?.foregroundId || "inbox",
-      floatingOpen: Boolean(saved?.floatingOpen),
-      selectedTaskId: saved?.selectedTaskId || "",
-      itemFields: saved?.itemFields && typeof saved.itemFields === "object" ? saved.itemFields : {},
-      searchOpen: Boolean(saved?.searchOpen),
-      recordSearch: saved?.recordSearch || "",
-      recordFilter: saved?.recordFilter || "all",
-      recentSearches: Array.isArray(saved?.recentSearches) ? saved.recentSearches.slice(0, 5) : [],
-      composerItemId: saved?.composerItemId || "",
-      editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
-      expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
-      records: Array.isArray(saved?.records) ? saved.records : [],
-      contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
-    };
+    return normalizeWorkspaceDemoState(saved);
   } catch (error) {
     console.warn("Workspace demo state could not be loaded", error);
-    return {
-      foregroundId: "inbox",
-      floatingOpen: false,
-      selectedTaskId: "",
-      itemFields: {},
-      searchOpen: false,
-      recordSearch: "",
-      recordFilter: "all",
-      recentSearches: [],
-      composerItemId: "",
-      editingField: null,
-      expandedRecordIds: [],
-      records: [],
-      contextCards: {},
-    };
+    return normalizeWorkspaceDemoState(null);
   }
 }
 
 function saveWorkspaceDemoState() {
   localStorage.setItem(WORKSPACE_DEMO_KEY, JSON.stringify(workspaceDemo));
+}
+
+function normalizeWorkspaceDemoState(saved) {
+  return {
+    foregroundId: saved?.foregroundId || "inbox",
+    selectedTaskId: saved?.selectedTaskId || "",
+    itemFields: saved?.itemFields && typeof saved.itemFields === "object" ? saved.itemFields : {},
+    searchOpen: Boolean(saved?.searchOpen),
+    recordSearch: saved?.recordSearch || "",
+    recordFilter: saved?.recordFilter || "all",
+    recentSearches: Array.isArray(saved?.recentSearches) ? saved.recentSearches.slice(0, 5) : [],
+    composerItemId: saved?.composerItemId || "",
+    editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
+    expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
+    records: Array.isArray(saved?.records) ? saved.records : [],
+    contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
+  };
 }
 
 function getLocalStateKey(userId = cloudUser?.id) {
@@ -872,6 +855,102 @@ function saveState() {
     showToast("本地存储空间不足，请减少记录中的图片。");
     return false;
   }
+}
+
+function createBackupPayload() {
+  return {
+    app: "FlowTree",
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: nowIso(),
+    source: {
+      href: location.href,
+      localStateKey: getLocalStateKey(),
+      workspaceDemoKey: WORKSPACE_DEMO_KEY,
+    },
+    data: {
+      state: serializeStateForStorage(),
+      workspaceDemo: normalizeWorkspaceDemoState(workspaceDemo),
+    },
+  };
+}
+
+function makeBackupFileName() {
+  const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+  return `flowtree-backup-${stamp}.json`;
+}
+
+function exportBackup() {
+  const payload = createBackupPayload();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = makeBackupFileName();
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("已导出本地备份。");
+}
+
+function requestBackupImport() {
+  if (!els.backupFileInput) {
+    showToast("没有找到导入入口。");
+    return;
+  }
+  els.backupFileInput.value = "";
+  els.backupFileInput.click();
+}
+
+async function prepareBackupImport(file) {
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    const normalized = normalizeBackupPayload(payload);
+    pendingBackupImport = normalized;
+    openChoiceDialog({
+      title: "导入本地备份",
+      eyebrow: "Backup",
+      choices: [
+        {
+          action: "confirm-import-backup",
+          id: "",
+          title: "覆盖当前本地数据",
+          description: `备份时间：${formatDateTime(normalized.exportedAt)}。当前浏览器中的数据会被这份备份替换。`,
+        },
+      ],
+    });
+  } catch (error) {
+    console.warn("FlowTree backup could not be imported", error);
+    pendingBackupImport = null;
+    showToast("备份文件无效，未导入。");
+  }
+}
+
+function normalizeBackupPayload(payload) {
+  if (!payload || payload.app !== "FlowTree") throw new Error("Not a FlowTree backup");
+  if (!payload.data?.state || typeof payload.data.state !== "object") throw new Error("Missing FlowTree state");
+  return {
+    schemaVersion: Number(payload.schemaVersion || 0),
+    exportedAt: payload.exportedAt || nowIso(),
+    state: normalizeV2(payload.data.state),
+    workspaceDemo: normalizeWorkspaceDemoState(payload.data.workspaceDemo),
+  };
+}
+
+function confirmBackupImport() {
+  if (!pendingBackupImport) {
+    showToast("没有可导入的备份。");
+    return;
+  }
+  state = pendingBackupImport.state;
+  workspaceDemo = pendingBackupImport.workspaceDemo;
+  localStorage.setItem(getLocalStateKey(), JSON.stringify(serializeStateForStorage()));
+  saveWorkspaceDemoState();
+  pendingBackupImport = null;
+  closeForm();
+  render();
+  showToast("已导入本地备份。");
 }
 
 function setSyncStatus(label, tone = "") {
@@ -2006,15 +2085,12 @@ function renderWorkspaceDemo() {
         </div>
         <div class="page-actions">
           <button class="secondary-button" type="button" data-action="workspace-demo-noop">添加到工作台</button>
-          <button class="secondary-button" type="button" data-action="workspace-open-float">打开记录浮窗</button>
         </div>
       </header>
 
       <div class="workspace-item-grid">
         ${items.map(renderWorkspaceThreadCard).join("")}
       </div>
-
-      ${renderWorkspaceFloatingPanel(items)}
     </section>
   `;
 }
@@ -2126,14 +2202,13 @@ function renderWorkspaceThread(route) {
           ${renderWorkspaceRecordsPanel(item, referenceRecords, systemRecords)}
         </aside>
       </div>
-
-      ${renderWorkspaceFloatingPanel(items)}
     </section>
   `;
   focusWorkspaceCanvasInput();
 }
 
 function renderWorkspaceLocalStructure(item) {
+  const childList = Array.isArray(item.children) ? item.children.filter(Boolean) : [];
   return `
     <div class="section-header">
       <div>
@@ -2153,12 +2228,18 @@ function renderWorkspaceLocalStructure(item) {
         )
         .join("")}
     </ol>
-    <div class="workspace-child-list">
-      <h3>相关子任务</h3>
-      <ul>
-        ${item.children.map((child) => `<li>${escapeHtml(child)}</li>`).join("")}
-      </ul>
-    </div>
+    ${
+      childList.length
+        ? `
+          <div class="workspace-child-list">
+            <h3>相关子任务</h3>
+            <ul>
+              ${childList.map((child) => `<li>${escapeHtml(child)}</li>`).join("")}
+            </ul>
+          </div>
+        `
+        : ""
+    }
     <button class="secondary-button" type="button" data-action="workspace-demo-noop">查看完整线程</button>
   `;
 }
@@ -2421,71 +2502,6 @@ function saveWorkspaceContextCard(itemId) {
     source: "context-card",
   });
   saveWorkspaceDemoState();
-  render();
-}
-
-function renderWorkspaceFloatingPanel(items) {
-  const foregroundItem = items.find((item) => item.isForeground);
-  const selectedTarget = items.some((item) => item.id === workspaceDemo.foregroundId) ? workspaceDemo.foregroundId : foregroundItem?.id || "inbox";
-  if (!workspaceDemo.floatingOpen) {
-    return `
-      <button class="workspace-floating-button" type="button" data-action="workspace-toggle-float" aria-label="打开工作台记录浮窗">
-        <span>#</span>
-        <strong>记录</strong>
-      </button>
-    `;
-  }
-  return `
-    <aside class="workspace-floating-panel" aria-label="工作台记录浮窗">
-      <header>
-        <strong>快速记录</strong>
-        <button class="icon-button" type="button" data-action="workspace-toggle-float" aria-label="收起工作台记录浮窗">×</button>
-      </header>
-      <label>
-        当前归属
-        <select id="workspaceFloatTarget">
-          ${items.map((item) => `<option value="${escapeHtml(item.id)}" ${selectedTarget === item.id ? "selected" : ""}>${escapeHtml(item.title)}</option>`).join("")}
-          <option value="inbox" ${selectedTarget === "inbox" ? "selected" : ""}>先放入 Inbox</option>
-        </select>
-      </label>
-      <label>
-        记录类型
-        <select id="workspaceFloatType">
-          ${Object.entries(workspaceNoteTypeLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
-        </select>
-      </label>
-      <label>
-        内容
-        <textarea id="workspaceFloatContent" rows="5" placeholder="写下断点、卡点、资料或下一步"></textarea>
-      </label>
-      <button class="primary-button" type="button" data-action="workspace-save-note">保存记录</button>
-    </aside>
-  `;
-}
-
-function saveWorkspaceFloatingNote() {
-  const targetId = document.querySelector("#workspaceFloatTarget")?.value || "inbox";
-  const type = document.querySelector("#workspaceFloatType")?.value || "idea";
-  const content = document.querySelector("#workspaceFloatContent")?.value.trim() || "";
-  if (!content) {
-    showToast("先写一点内容。");
-    return;
-  }
-  workspaceDemo.records.unshift({
-    id: createId("workspace_record"),
-    targetId,
-    type,
-    content,
-    createdAt: formatDateTime(nowIso()),
-    isSystem: false,
-    hasLink: /https?:\/\//i.test(content),
-    hasImage: false,
-    tags: unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1))),
-  });
-  workspaceDemo.foregroundId = targetId;
-  workspaceDemo.floatingOpen = false;
-  saveWorkspaceDemoState();
-  showToast(targetId === "inbox" ? "已保存到 Demo Inbox。" : "已保存到当前推进项。");
   render();
 }
 
@@ -4901,6 +4917,9 @@ function handleContextMenu(event) {
 async function handleAction(action, trigger) {
   const id = trigger.dataset.id;
   if (action === "go-back") goBack();
+  if (action === "export-backup") exportBackup();
+  if (action === "import-backup") requestBackupImport();
+  if (action === "confirm-import-backup") confirmBackupImport();
   if (action === "navigate-route") navigate(trigger.dataset.value || "home");
   if (action === "fill-sample") {
     state.draft = sampleInput;
@@ -4946,17 +4965,6 @@ async function handleAction(action, trigger) {
   }
   if (action === "workspace-close-task") {
     workspaceDemo.selectedTaskId = "";
-    saveWorkspaceDemoState();
-    render();
-  }
-  if (action === "workspace-toggle-float" || action === "workspace-open-float") {
-    workspaceDemo.floatingOpen = action === "workspace-open-float" ? true : !workspaceDemo.floatingOpen;
-    saveWorkspaceDemoState();
-    render();
-  }
-  if (action === "workspace-open-float-for") {
-    workspaceDemo.foregroundId = id || "inbox";
-    workspaceDemo.floatingOpen = true;
     saveWorkspaceDemoState();
     render();
   }
@@ -5025,7 +5033,6 @@ async function handleAction(action, trigger) {
     saveWorkspaceDemoState();
     render();
   }
-  if (action === "workspace-save-note") saveWorkspaceFloatingNote();
   if (action === "workspace-demo-noop") showToast("这个操作稍后接入正式数据。");
   if (action === "add-project") openAddProjectForm();
   if (action === "open-project") openProject(id);
@@ -5202,6 +5209,11 @@ async function handleAction(action, trigger) {
 }
 
 async function handleChange(event) {
+  if (event.target.id === "backupFileInput") {
+    await prepareBackupImport(event.target.files?.[0]);
+    event.target.value = "";
+    return;
+  }
   if (event.target.id === "taskNoteImages") {
     const taskId = event.target.dataset.taskId;
     await addTaskNoteImages(taskId, event.target.files || []);
