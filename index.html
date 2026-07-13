@@ -16,28 +16,30 @@
         </span>
       </a>
 
+      <button class="sidebar-create-button" type="button" data-action="quick-doing-task">
+        <span aria-hidden="true">+</span>
+        <span>新建任务</span>
+      </button>
+
       <nav class="main-nav" aria-label="主导航">
         <a href="#/home" data-route-link="home">首页</a>
-        <a href="#/doing" data-route-link="doing">正在做</a>
+        <a href="#/doing" data-route-link="doing">工作台</a>
         <a href="#/daily" data-route-link="daily">今日任务</a>
-        <a href="#/boards" data-route-link="boards">总任务看板</a>
+        <a href="#/boards" data-route-link="boards">任务看板</a>
         <a href="#/notes" data-route-link="notes">记事本</a>
       </nav>
-
-      <div class="header-actions">
-        <span class="app-version" id="appVersion" title="当前部署版本">FlowTree v1</span>
-        <button class="sync-status" id="syncStatus" type="button" data-action="retry-sync" aria-live="polite" title="同步失败时点击重试">仅本机</button>
-        <button class="account-button hidden" id="accountButton" type="button" data-action="sign-out" title="退出登录">
-          <span class="account-avatar" id="accountAvatar" aria-hidden="true">U</span>
-          <span id="accountLabel">账户</span>
-        </button>
-        <button class="icon-button" type="button" data-action="go-back" title="返回上一个界面" aria-label="返回上一个界面">←</button>
-        <button class="timer-status hidden" id="headerTimer" type="button" data-action="open-running-task"></button>
-        <button class="backup-button" type="button" data-action="import-backup">导入</button>
-        <button class="backup-button" type="button" data-action="export-backup">导出</button>
-        <button class="icon-button" type="button" data-action="reset-demo" title="重置示例数据" aria-label="重置示例数据">↺</button>
-      </div>
     </header>
+
+    <div class="header-actions">
+      <button class="sync-status" id="syncStatus" type="button" data-action="retry-sync" aria-live="polite" title="同步失败时点击重试">仅本机</button>
+      <button class="account-button hidden" id="accountButton" type="button" data-action="sign-out" title="退出登录">
+        <span class="account-avatar" id="accountAvatar" aria-hidden="true">U</span>
+        <span id="accountLabel">账户</span>
+      </button>
+      <button class="icon-button" type="button" data-action="go-back" title="返回上一个界面" aria-label="返回上一个界面">←</button>
+      <button class="backup-button" type="button" data-action="import-backup">导入</button>
+      <button class="backup-button" type="button" data-action="export-backup">导出</button>
+    </div>
 
     <div class="guest-notice hidden" id="guestNotice" role="status">
       <span>访客模式：数据只保存在当前浏览器。</span>

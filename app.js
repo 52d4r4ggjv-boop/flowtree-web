@@ -1,12 +1,12 @@
 const STORAGE_KEY_V2 = "flowtree_state_v2";
 const STORAGE_KEY_V1 = "flowtree_state_v1";
 const WORKSPACE_DEMO_KEY = "flowtree_workspace_demo_v0";
-const BACKUP_SCHEMA_VERSION = 2;
+const BACKUP_SCHEMA_VERSION = 3;
 const IMPORT_ROLLBACK_KEY = "flowtree_import_rollback_v1";
 const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 const MAX_IMAGE_BYTES = 300 * 1024;
 const MAX_IMAGES_PER_NOTE = 4;
 const MAX_STATE_BYTES = 4 * 1024 * 1024;
@@ -39,7 +39,6 @@ const historyLabels = {
   retrospective: "复盘",
   completed: "完成任务",
   reopened: "重新打开",
-  pomodoro: "专注记录",
   flagged: "设为当前任务",
   unflagged: "取消当前任务",
 };
@@ -104,7 +103,7 @@ const workspaceItems = [
     isForeground: false,
     isToday: true,
     lastStoppedSummary: "已确认工作台不是项目总览，而是用户插旗后的当前推进项集合。",
-    nextStep: "把 Demo 页面改成 GZT 卡片和 DL 三栏正在做面板。",
+    nextStep: "把 Demo 页面改成 GZT 卡片和 DL 三栏工作台面板。",
     blocker: "记录、断点、卡点三个入口还需要在视觉上进一步收束。",
     timePressure: "本周先完成可点击 Demo。",
     updatedAt: "6/24 10:22",
@@ -250,10 +249,10 @@ let explicitSignOutRequested = false;
 let authState = "loading";
 let isGuestMode = false;
 let aiRequestInFlight = false;
+let workspaceCompletionInFlight = false;
 let state = createDefaultState();
 let activeForm = null;
 let toastTimer = null;
-let timerInterval = null;
 let boardOrigin = "boards";
 let taskNoteDraftImages = {};
 let draggedTaskId = null;
@@ -263,16 +262,15 @@ let workspaceDemo = normalizeWorkspaceDemoState(null);
 
 const primaryRouteMeta = {
   home: { label: "首页", title: "首页" },
-  doing: { label: "正在做", title: "正在做" },
-  workspaceDemo: { label: "正在做", title: "正在做" },
+  doing: { label: "工作台", title: "工作台" },
+  workspaceDemo: { label: "工作台", title: "工作台" },
   notes: { label: "记事本", title: "记事本" },
-  boards: { label: "总任务看板", title: "总任务看板" },
+  boards: { label: "任务看板", title: "任务看板" },
   daily: { label: "今日任务", title: "今日任务" },
 };
 
 const els = {
   appView: document.querySelector("#appView"),
-  headerTimer: document.querySelector("#headerTimer"),
   syncStatus: document.querySelector("#syncStatus"),
   accountButton: document.querySelector("#accountButton"),
   accountAvatar: document.querySelector("#accountAvatar"),
@@ -290,9 +288,7 @@ const els = {
   formActions: document.querySelector("#formActions"),
   toast: document.querySelector("#toast"),
   taskContextMenu: document.querySelector("#taskContextMenu"),
-  appVersion: document.querySelector("#appVersion"),
   guestNotice: document.querySelector("#guestNotice"),
-  resetDataButton: document.querySelector('[data-action="reset-demo"]'),
   backupFileInput: document.querySelector("#backupFileInput"),
   authGate: document.querySelector("#authGate"),
   authTitle: document.querySelector("#authTitle"),
@@ -307,21 +303,6 @@ const els = {
   authSubmitButton: document.querySelector("#authSubmitButton"),
   authSecondaryActions: document.querySelector("#authSecondaryActions"),
 };
-
-async function loadAppVersion() {
-  if (!els.appVersion) return;
-  try {
-    const response = await fetch("version.json", { cache: "no-store" });
-    if (!response.ok) throw new Error("Version metadata is unavailable");
-    const version = await response.json();
-    const shortSha = version.commit && version.commit !== "local" ? version.commit.slice(0, 7) : "local";
-    els.appVersion.textContent = `${version.version || "flowtree-v1"} · ${shortSha}`;
-    els.appVersion.title = version.deployedAt ? `部署时间：${formatDateTime(version.deployedAt)}` : "本地版本";
-  } catch (error) {
-    els.appVersion.textContent = FALLBACK_APP_VERSION;
-    els.appVersion.title = "本地版本";
-  }
-}
 
 async function removeLegacyServiceWorkers() {
   if (!("serviceWorker" in navigator)) return;
@@ -460,7 +441,6 @@ function createDefaultState() {
     notes: [],
     recentInputs: [],
     draft: "",
-    timer: makeTimerState(),
     workspace: normalizeWorkspaceDemoState(null),
     preferences: {},
     metadata: {
@@ -530,7 +510,11 @@ function withLegacyWorkspace(rawState) {
 function loadState() {
   try {
     const stored = window.FlowTreeStorage?.loadGuestState();
-    if (stored) return normalizeState(stored);
+    if (stored) {
+      const normalized = normalizeState(stored);
+      window.FlowTreeStorage.saveGuestState(normalized);
+      return normalized;
+    }
   } catch (error) {
     console.warn("FlowTree guest state could not be loaded", error);
   }
@@ -552,7 +536,7 @@ function syncWorkspaceStateAlias() {
 function saveWorkspaceDemoState() {
   state.workspace = normalizeWorkspaceDemoState(workspaceDemo);
   workspaceDemo = state.workspace;
-  saveState();
+  return saveState();
 }
 
 function normalizeWorkspaceDemoState(saved) {
@@ -567,6 +551,7 @@ function normalizeWorkspaceDemoState(saved) {
     composerItemId: saved?.composerItemId || "",
     editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
     expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
+    expandedTreeItemIds: Array.isArray(saved?.expandedTreeItemIds) ? saved.expandedTreeItemIds : [],
     records: Array.isArray(saved?.records) ? saved.records : [],
     contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
   };
@@ -603,7 +588,6 @@ function configureStateStorage() {
 }
 
 function normalizeV2(saved) {
-  const initialTimer = makeTimerState();
   const tasks = Object.fromEntries(
     Object.entries(saved.tasks || {})
       .filter(([, task]) => task && typeof task === "object" && !Array.isArray(task))
@@ -663,7 +647,7 @@ function normalizeV2(saved) {
     version: 2,
     projects,
     tasks,
-    histories: Array.isArray(saved.histories) ? saved.histories : [],
+    histories: Array.isArray(saved.histories) ? saved.histories.filter((history) => history?.type !== "pomodoro") : [],
     pendingAIItems: Array.isArray(saved.pendingAIItems) ? saved.pendingAIItems.map(normalizePendingItem) : [],
     dailyBoard: {
       date: dailyDate,
@@ -683,7 +667,6 @@ function normalizeV2(saved) {
       : [],
     recentInputs: Array.isArray(saved.recentInputs) ? saved.recentInputs.slice(0, 5) : [],
     draft: saved.draft || "",
-    timer: { ...initialTimer, ...(saved.timer && typeof saved.timer === "object" && !Array.isArray(saved.timer) ? saved.timer : {}) },
     workspace: normalizeWorkspaceDemoState(saved.workspace || saved.workspaceDemo),
     preferences: saved.preferences && typeof saved.preferences === "object" && !Array.isArray(saved.preferences) ? saved.preferences : {},
     metadata: {
@@ -782,7 +765,6 @@ function migrateV1(old) {
     notes: [],
     recentInputs: [],
     draft: "",
-    timer: makeTimerState(),
     ui: {
       expandedTaskIds: (old.expandedTaskIds || []).filter((id) => tasks[id]),
       expandedCompletedTaskIds: [],
@@ -870,7 +852,6 @@ function createInitialState() {
     ],
     recentInputs: [],
     draft: "",
-    timer: makeTimerState(),
     ui: {
       expandedTaskIds: ["task_thesis_topic", "task_thesis_direction", "task_yuanfudao_review", "task_resume"],
       expandedCompletedTaskIds: [],
@@ -942,20 +923,6 @@ function makeTask({
 
 function makeHistory(taskId, projectId, type, content, createdAt = nowIso()) {
   return { id: createId("history"), taskId, projectId, type, content, createdAt };
-}
-
-function makeTimerState() {
-  return {
-    mode: "focus",
-    status: "idle",
-    taskId: null,
-    projectId: null,
-    focusMinutes: 25,
-    breakMinutes: 5,
-    remainingSeconds: 25 * 60,
-    endAt: null,
-    startedAt: null,
-  };
 }
 
 function normalizePendingItem(item) {
@@ -1410,11 +1377,6 @@ function scheduleSignedOutGate(message = getSignedOutPrompt(), delayMs = 2200, t
 
 function updateAccountUI() {
   const signedIn = Boolean(cloudUser);
-  if (els.resetDataButton) {
-    const resetLabel = isGuestMode ? "清空访客数据" : "重置示例数据";
-    els.resetDataButton.title = resetLabel;
-    els.resetDataButton.setAttribute("aria-label", resetLabel);
-  }
   els.accountButton?.classList.toggle("hidden", !signedIn);
   if (!signedIn) return;
   const email = cloudUser.email || "账户";
@@ -1450,12 +1412,14 @@ async function loadCloudState() {
 
   const cloudRecord = await window.FlowTreeStorage.loadCloudState(userId);
   if (cloudRecord.exists && !hasPendingLocalSave) {
+    const needsMigrationWriteBack = cloudRecord.schemaVersion < CURRENT_SCHEMA_VERSION;
     state = cloudRecord.state;
     lastCloudUpdatedAt = cloudRecord.updatedAt;
     state.metadata = { ...(state.metadata || {}), lastSyncedAt: cloudRecord.updatedAt || null };
     syncWorkspaceStateAlias();
-    window.FlowTreeStorage.saveUserCache(userId, serializeStateForStorage(), { markPending: false });
-    setSyncStatus("已保存到云端", "success");
+    window.FlowTreeStorage.saveUserCache(userId, serializeStateForStorage(), { markPending: needsMigrationWriteBack });
+    if (needsMigrationWriteBack) await pushCloudState(true);
+    else setSyncStatus("已保存到云端", "success");
     return;
   }
 
@@ -1465,11 +1429,9 @@ async function loadCloudState() {
     return;
   }
 
-  const legacyState = cachedState ? null : getLegacyStateForMigration();
-  state = cachedState || legacyState || createInitialState();
+  state = cachedState || createDefaultState();
   syncWorkspaceStateAlias();
   window.FlowTreeStorage.saveUserCache(userId, serializeStateForStorage());
-  if (legacyState) localStorage.setItem(LEGACY_CLAIMED_KEY, userId);
   await pushCloudState(true);
 }
 
@@ -1881,7 +1843,6 @@ function render(options = {}) {
   const route = getRoute();
   updateNavigation(route);
   updateDocumentTitle(route);
-  updateHeaderTimer();
   closeActivityDrawer();
 
   if (route.name === "home") renderHome();
@@ -1910,7 +1871,7 @@ function updateNavigation(route) {
 function updateDocumentTitle(route) {
   if (route.name === "workspaceThread") {
     const item = getWorkspaceItem(route.itemId || route.threadId);
-    document.title = `${item?.title || "正在做"} · FlowTree`;
+    document.title = `${item?.title || "工作台"} · FlowTree`;
     return;
   }
   if (route.name === "board") {
@@ -1970,7 +1931,7 @@ function renderHome() {
           : ""
       }
 
-      <section class="panel">
+      <section class="panel recent-panel">
         <div class="section-header">
           <div>
             <p class="eyebrow">Recent</p>
@@ -2067,17 +2028,22 @@ function renderPendingTask(item) {
         <button class="danger-button" type="button" data-action="delete-pending" data-id="${item.id}">删除</button>
       </div>
       <div class="evidence">原始内容：${escapeHtml(item.rawEvidence)}</div>
+      <div class="pending-validation hidden" data-pending-validation role="status" aria-live="polite">
+        <span class="pending-validation-icon" aria-hidden="true">!</span>
+        <span data-pending-validation-text></span>
+      </div>
       <div class="field-grid">
         <div class="field">
-          <label>总任务看板</label>
+          <label>任务看板</label>
           <select data-pending-field="matchedProjectId" data-id="${item.id}">
             ${state.projects.map((project) => `<option value="${project.id}" ${project.id === projectValue ? "selected" : ""}>${escapeHtml(project.name)}</option>`).join("")}
-            <option value="__new__" ${projectValue === "__new__" ? "selected" : ""}>+ 新建总任务看板</option>
+            <option value="__new__" ${projectValue === "__new__" ? "selected" : ""}>+ 新建任务看板</option>
           </select>
         </div>
         <div class="field ${projectValue === "__new__" ? "" : "hidden"}" data-new-project-field="${item.id}">
           <label>新看板名称</label>
           <input data-pending-field="suggestedProjectName" data-id="${item.id}" value="${escapeHtml(item.suggestedProjectName)}" />
+          <small class="pending-field-error hidden" data-pending-field-error="suggestedProjectName"></small>
         </div>
         <div class="field ${projectValue === "__new__" ? "hidden" : ""}" data-parent-field="${item.id}">
           <label>父任务</label>
@@ -2113,9 +2079,14 @@ function renderPendingOther(item) {
         </div>
         <button class="danger-button" type="button" data-action="delete-pending" data-id="${item.id}">删除</button>
       </div>
+      <div class="pending-validation hidden" data-pending-validation role="status" aria-live="polite">
+        <span class="pending-validation-icon" aria-hidden="true">!</span>
+        <span data-pending-validation-text></span>
+      </div>
       <div class="field">
         <label>记录内容</label>
         <textarea rows="4" data-pending-field="content" data-id="${item.id}">${escapeHtml(item.content || item.rawEvidence)}</textarea>
+        <small class="pending-field-error hidden" data-pending-field-error="content"></small>
       </div>
       <div class="field">
         <label>标签，用空格分隔</label>
@@ -2141,8 +2112,8 @@ function renderDoing() {
     <section class="page doing-page">
       <header class="page-header">
         <div>
-          <p class="eyebrow">In Progress</p>
-          <h1>正在做</h1>
+          <p class="eyebrow">Workspace</p>
+          <h1>工作台</h1>
           <p>这里集中显示被插旗的当前任务，不改变它们在任务树中的位置。</p>
         </div>
         <div class="page-actions">
@@ -2156,11 +2127,11 @@ function renderDoing() {
           : `
             <div class="empty-state doing-empty">
               <div>
-                <h2>还没有正在做的任务</h2>
+                <h2>工作台还是空的</h2>
                 <p>在具体任务页面点击“设为当前任务”，它就会出现在这里。</p>
                 <div class="page-actions">
                   <button class="primary-button" type="button" data-action="quick-doing-task">添加任务</button>
-                  <button class="secondary-button" type="button" data-action="navigate-route" data-value="boards">查看总任务看板</button>
+                  <button class="secondary-button" type="button" data-action="navigate-route" data-value="boards">查看任务看板</button>
                 </div>
               </div>
             </div>
@@ -2199,8 +2170,7 @@ function getWorkspaceThreads() {
 }
 
 function getWorkspaceItems() {
-  const sourceItems = isGuestMode
-    ? state.projects.flatMap((project) =>
+  const sourceItems = state.projects.flatMap((project) =>
         getProjectCurrentTasks(project).map((task) => {
           const latestProgress = getLatestTaskHistory(task.id, "progress_note");
           const latestStuck = getLatestTaskHistory(task.id, "stuck_note");
@@ -2233,11 +2203,12 @@ function getWorkspaceItems() {
                 hasLink: /https?:\/\//i.test(note.content || ""),
                 hasImage: Boolean(note.images?.length),
                 tags: note.tags || [],
+                source: note.source || "",
+                workspaceContextCardId: note.workspaceContextCardId || "",
               })),
           };
         })
-      )
-    : workspaceItems;
+      );
 
   return sourceItems.map((item) => {
     const overrides = workspaceDemo.itemFields[item.id] || {};
@@ -2295,7 +2266,11 @@ function filterWorkspaceRecordsForSearch(records) {
 
 function getWorkspaceContextCards(item) {
   const savedCards = Array.isArray(workspaceDemo.contextCards?.[item.id]) ? workspaceDemo.contextCards[item.id] : [];
-  return [...(item.contextCards || []), ...savedCards];
+  const resolvedCards = savedCards.map((card) => ({
+    ...card,
+    content: card.content || state.notes.find((note) => note.id === card.noteId)?.content || "",
+  }));
+  return [...(item.contextCards || []), ...resolvedCards];
 }
 
 function getWorkspaceLatestContextCard(item) {
@@ -2304,7 +2279,9 @@ function getWorkspaceLatestContextCard(item) {
 }
 
 function getWorkspaceReferenceRecords(item, records) {
-  const cardRecords = getWorkspaceContextCards(item)
+  const cards = getWorkspaceContextCards(item);
+  const linkedNoteIds = new Set(cards.map((card) => card.noteId).filter(Boolean));
+  const cardRecords = cards
     .slice()
     .reverse()
     .map((card) => ({
@@ -2317,7 +2294,7 @@ function getWorkspaceReferenceRecords(item, records) {
       tags: [],
       source: "context-card",
     }));
-  return [...cardRecords, ...records.filter((record) => record.source !== "context-card")];
+  return [...cardRecords, ...records.filter((record) => record.source !== "context-card" && !linkedNoteIds.has(record.id))];
 }
 
 function renderWorkspaceDemo() {
@@ -2331,7 +2308,7 @@ function renderWorkspaceDemo() {
           <p>这里放你现在摊开的几条线。</p>
         </div>
         <div class="page-actions">
-          <button class="secondary-button" type="button" data-action="${isGuestMode ? "quick-doing-task" : "workspace-demo-noop"}">添加到工作台</button>
+          <button class="secondary-button" type="button" data-action="quick-doing-task">添加到工作台</button>
         </div>
       </header>
 
@@ -2345,7 +2322,7 @@ function renderWorkspaceDemo() {
                 <p>从第一项真正要推进的任务开始，它会保存在当前浏览器。</p>
                 <div class="page-actions">
                   <button class="primary-button" type="button" data-action="quick-doing-task">创建第一项任务</button>
-                  <button class="secondary-button" type="button" data-action="navigate-route" data-value="boards">先创建总任务看板</button>
+                  <button class="secondary-button" type="button" data-action="navigate-route" data-value="boards">先创建任务看板</button>
                 </div>
               </div>
             </div>
@@ -2445,8 +2422,7 @@ function renderWorkspaceThread(route) {
             <button class="secondary-button" type="button" data-action="workspace-save-context-card" data-id="${escapeHtml(item.id)}">保存</button>
             <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="nextStep">修改下一步</button>
             <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="blocker">标记卡点</button>
-            <button class="secondary-button" type="button" data-action="workspace-edit-field" data-id="${escapeHtml(item.id)}" data-field="lastStoppedSummary">标记断点</button>
-            <button class="primary-button" type="button" data-action="workspace-demo-noop">完成</button>
+            <button class="primary-button" type="button" data-action="workspace-complete-session" data-id="${escapeHtml(item.id)}" ${workspaceCompletionInFlight ? "disabled" : ""}>${workspaceCompletionInFlight ? "AI 正在整理…" : "完成"}</button>
           </div>
 
           ${renderWorkspaceInlineEditor(item)}
@@ -2469,6 +2445,7 @@ function renderWorkspaceThread(route) {
 
 function renderWorkspaceLocalStructure(item) {
   const childList = Array.isArray(item.children) ? item.children.filter(Boolean) : [];
+  const treeExpanded = workspaceDemo.expandedTreeItemIds.includes(item.id);
   return `
     <div class="section-header">
       <div>
@@ -2500,7 +2477,44 @@ function renderWorkspaceLocalStructure(item) {
         `
         : ""
     }
-    <button class="secondary-button" type="button" data-action="workspace-demo-noop">查看完整线程</button>
+    <button class="secondary-button" type="button" data-action="workspace-toggle-full-tree" data-id="${escapeHtml(item.id)}" aria-expanded="${treeExpanded}">${treeExpanded ? "收起完整线程" : "查看完整线程"}</button>
+    ${treeExpanded ? renderWorkspaceFullTaskTree(item) : ""}
+  `;
+}
+
+function getWorkspaceTreeContext(item) {
+  const directTask = getTask(item.id);
+  const project = directTask
+    ? getProject(directTask.projectId)
+    : getProject(item.threadId) || state.projects.find((entry) => entry.name === item.threadName || entry.name === item.localPath?.[0]);
+  if (!project) return { project: null, selectedTaskId: "" };
+  const projectTasks = getProjectTasks(project.id);
+  const matchedTask = directTask || projectTasks.find((task) => task.title === item.title || task.nextAction === item.title);
+  const currentTask = getProjectCurrentTasks(project)[0];
+  return { project, selectedTaskId: matchedTask?.id || currentTask?.id || "" };
+}
+
+function renderWorkspaceFullTaskTree(item) {
+  const { project, selectedTaskId } = getWorkspaceTreeContext(item);
+  if (!project) return `<div class="workspace-full-tree empty-state">当前线程暂未关联任务树。</div>`;
+
+  const renderNode = (taskId, depth = 0) => {
+    const task = getTask(taskId);
+    if (!task) return "";
+    return `
+      <li class="workspace-full-tree-node ${task.id === selectedTaskId ? "current" : ""} ${task.status === "completed" ? "completed" : ""}" style="--tree-depth:${depth}">
+        <span>${escapeHtml(task.title)}</span>
+        ${task.id === selectedTaskId ? `<em>当前</em>` : ""}
+      </li>
+      ${(task.childIds || []).map((childId) => renderNode(childId, depth + 1)).join("")}
+    `;
+  };
+
+  return `
+    <div class="workspace-full-tree">
+      <h3>${escapeHtml(project.name)} · 完整任务树</h3>
+      <ol>${project.topLevelTaskIds.map((taskId) => renderNode(taskId)).join("")}</ol>
+    </div>
   `;
 }
 
@@ -2765,6 +2779,97 @@ function saveWorkspaceContextCard(itemId) {
   render();
 }
 
+function createWorkspaceCompletionRecord(item, content) {
+  const { project, selectedTaskId } = getWorkspaceTreeContext(item);
+  const task = getTask(selectedTaskId);
+  const createdAt = nowIso();
+  const noteId = createId("note");
+  const cardId = createId("context_card");
+  const latestCard = getWorkspaceLatestContextCard(item);
+  const tags = unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1)));
+  const note = {
+    id: noteId,
+    content,
+    contentHtml: "",
+    tags,
+    taskId: task?.id || null,
+    projectId: project?.id || task?.projectId || null,
+    images: [],
+    source: "workspace-completion",
+    workspaceItemId: item.id,
+    workspaceContextCardId: cardId,
+    createdAt,
+    updatedAt: createdAt,
+  };
+  const card = {
+    id: cardId,
+    itemId: item.id,
+    noteId,
+    createdAt: formatDateTime(createdAt),
+    continuedFrom: latestCard?.id || "",
+  };
+
+  state.notes.unshift(note);
+  workspaceDemo.contextCards = {
+    ...(workspaceDemo.contextCards || {}),
+    [item.id]: [...(workspaceDemo.contextCards?.[item.id] || []), card],
+  };
+  return { note, card };
+}
+
+function rollbackWorkspaceCompletionRecord(itemId, noteId, cardId) {
+  state.notes = state.notes.filter((note) => note.id !== noteId);
+  workspaceDemo.contextCards = {
+    ...(workspaceDemo.contextCards || {}),
+    [itemId]: (workspaceDemo.contextCards?.[itemId] || []).filter((card) => card.id !== cardId),
+  };
+}
+
+async function completeWorkspaceSession(itemId) {
+  if (workspaceCompletionInFlight) return;
+  const item = getWorkspaceItem(itemId);
+  const input = document.querySelector("#workspaceCanvasInput");
+  const content = input?.value || "";
+  if (!item || !content.trim()) {
+    showToast("先写一点内容。");
+    return;
+  }
+
+  workspaceCompletionInFlight = true;
+  const { note, card } = createWorkspaceCompletionRecord(item, content);
+  if (!saveWorkspaceDemoState()) {
+    rollbackWorkspaceCompletionRecord(itemId, note.id, card.id);
+    workspaceCompletionInFlight = false;
+    return;
+  }
+  render();
+
+  if (!cloudUser || !cloudReady) {
+    workspaceCompletionInFlight = false;
+    render();
+    showToast("本次工作已记录；登录后可自动提取下一步和卡点。");
+    return;
+  }
+
+  try {
+    const fields = await extractWorkspaceFieldsWithAI(content, item);
+    workspaceDemo.itemFields[itemId] = {
+      ...(workspaceDemo.itemFields[itemId] || {}),
+      ...(fields.nextStep ? { nextStep: fields.nextStep } : {}),
+      ...(fields.blocker ? { blocker: fields.blocker } : {}),
+    };
+    saveWorkspaceDemoState();
+    showToast("本次工作已记录，AI 已更新下一步和卡点。");
+  } catch (error) {
+    const data = await readAIErrorData(error);
+    console.warn("FlowTree workspace AI request failed", error);
+    showToast(`本次工作已记录；${getAIErrorMessage(error, data)}`);
+  } finally {
+    workspaceCompletionInFlight = false;
+    render();
+  }
+}
+
 function getNotesOverview() {
   const tags = unique(state.notes.flatMap((note) => note.tags || [])).sort();
   if (state.ui.noteTag && !tags.includes(state.ui.noteTag)) state.ui.noteTag = "";
@@ -2940,16 +3045,16 @@ function renderBoards() {
       <header class="page-header">
         <div>
           <p class="eyebrow">Boards</p>
-          <h1>总任务看板</h1>
+          <h1>任务看板</h1>
           <p>每张看板承载一个长期项目。今日需要推进的看板会自动排在前面。</p>
         </div>
-        <button class="primary-button" type="button" data-action="add-project">添加总任务看板</button>
+        <button class="primary-button" type="button" data-action="add-project">添加任务看板</button>
       </header>
       <div class="boards-grid">
         ${
           sorted.length
             ? sorted.map(renderBoardCard).join("")
-            : `<div class="empty-state">还没有总任务看板。</div>`
+            : `<div class="empty-state">还没有任务看板。</div>`
         }
       </div>
     </section>
@@ -3208,7 +3313,6 @@ function renderTreeLine(taskId, depth, selectedTaskId) {
 }
 
 function renderSelectedTask(project, task) {
-  const timer = state.timer;
   const flagged = isProjectCurrentTask(project, task.id);
   const inToday = state.dailyBoard.todayTaskIds.includes(task.id);
   const latestStuck = getLatestTaskHistory(task.id, "stuck_note");
@@ -3256,8 +3360,6 @@ function renderSelectedTask(project, task) {
     }
 
     ${renderTaskNotebook(project, task)}
-
-    ${renderTimerPanel(task, timer)}
   `;
 }
 
@@ -3359,41 +3461,6 @@ function refreshTaskImageDrafts(taskId) {
     return;
   }
   container.innerHTML = renderTaskImageDraftItems(taskId);
-}
-
-function renderTimerPanel(selectedTask, timer) {
-  const boundTask = getTask(timer.taskId);
-  const displaySeconds = getTimerRemainingSeconds();
-  const canEdit = timer.status === "idle";
-  return `
-    <section class="timer-panel">
-      <div>
-        <p class="eyebrow">${timer.mode === "break" ? "Break" : "Focus"}</p>
-        <div class="timer-readout" id="timerReadout">${formatDuration(displaySeconds)}</div>
-        <p class="muted">${boundTask ? `正在记录：${escapeHtml(boundTask.title)}` : `准备记录：${escapeHtml(selectedTask.title)}`}</p>
-      </div>
-      <div>
-        <div class="timer-settings">
-          <div class="field">
-            <label>专注分钟</label>
-            <input id="focusMinutes" type="number" min="1" max="180" value="${timer.focusMinutes}" ${canEdit ? "" : "disabled"} />
-          </div>
-          <div class="field">
-            <label>休息分钟</label>
-            <input id="breakMinutes" type="number" min="1" max="60" value="${timer.breakMinutes}" ${canEdit ? "" : "disabled"} />
-          </div>
-        </div>
-        <div class="timer-controls">
-          ${
-            timer.status === "running"
-              ? `<button class="primary-button" type="button" data-action="pause-timer">暂停</button>`
-              : `<button class="primary-button" type="button" data-action="start-timer" data-id="${selectedTask.id}">${timer.status === "paused" ? "继续" : "开始"}</button>`
-          }
-          <button class="secondary-button" type="button" data-action="reset-timer">重置</button>
-        </div>
-      </div>
-    </section>
-  `;
 }
 
 function renderOptions(options, selected) {
@@ -3548,6 +3615,38 @@ async function extractTasksWithAI(inputText) {
   return items;
 }
 
+async function extractWorkspaceFieldsWithAI(inputText, item) {
+  if (!cloudUser || !cloudClient || !cloudReady) {
+    const error = new Error("Authentication required");
+    error.code = "AUTH_REQUIRED";
+    throw error;
+  }
+
+  const { project, selectedTaskId } = getWorkspaceTreeContext(item);
+  const task = getTask(selectedTaskId);
+  const { data, error } = await cloudClient.functions.invoke("flowtree-ai", {
+    body: {
+      mode: "workspace_complete",
+      text: inputText,
+      workspace: {
+        projectName: project?.name || item.threadName || "",
+        taskTitle: task?.title || item.title || "",
+        currentNextStep: item.nextStep || "",
+        currentBlocker: item.blocker || "",
+      },
+    },
+  });
+  if (error || !data?.workspace) {
+    const requestError = error || new Error("Invalid AI response");
+    requestError.responseData = data;
+    throw requestError;
+  }
+  return {
+    nextStep: cleanAIText(data.workspace.nextStep, "", 300),
+    blocker: cleanAIText(data.workspace.blocker, "", 300),
+  };
+}
+
 function otherTypeLabel(type) {
   return { idea: "想法", emotion: "情绪", reference: "资料", decision: "决策", note: "记录" }[type] || "记录";
 }
@@ -3627,12 +3726,52 @@ function syncTaskWithPlannedDate(task, source = "schedule") {
   state.dailyBoard.pinnedTaskIds = state.dailyBoard.pinnedTaskIds.filter((id) => id !== task.id);
 }
 
-function removePending(itemId, completionRoute = "home") {
+function removePending(itemId) {
   state.pendingAIItems = state.pendingAIItems.filter((item) => item.id !== itemId);
   if (!state.pendingAIItems.length) {
     saveState();
-    navigate(completionRoute);
+    navigate("daily");
+    showToast("本次整理已完成。");
   }
+}
+
+function getPendingCardElement(itemId) {
+  return Array.from(document.querySelectorAll("[data-pending-card]")).find((card) => card.dataset.pendingCard === itemId) || null;
+}
+
+function showPendingFieldError(itemId, fieldName, message) {
+  const card = getPendingCardElement(itemId);
+  const field = card?.querySelector(`[data-pending-field="${fieldName}"]`);
+  if (!card || !field) return;
+
+  const validation = card.querySelector("[data-pending-validation]");
+  const validationText = validation?.querySelector("[data-pending-validation-text]");
+  const fieldError = field.closest(".field")?.querySelector(`[data-pending-field-error="${fieldName}"]`);
+  if (validationText) validationText.textContent = "还有一项需要补充";
+  validation?.classList.remove("hidden");
+  if (fieldError) {
+    fieldError.textContent = message;
+    fieldError.classList.remove("hidden");
+  }
+  field.classList.add("pending-field-invalid");
+  field.setAttribute("aria-invalid", "true");
+
+  const fieldBounds = field.getBoundingClientRect();
+  if (fieldBounds.top < 88 || fieldBounds.bottom > window.innerHeight - 48) {
+    field.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  field.focus({ preventScroll: true });
+}
+
+function clearPendingFieldError(itemId, fieldName) {
+  const card = getPendingCardElement(itemId);
+  const field = card?.querySelector(`[data-pending-field="${fieldName}"]`);
+  if (!card || !field) return;
+
+  card.querySelector("[data-pending-validation]")?.classList.add("hidden");
+  field.closest(".field")?.querySelector(`[data-pending-field-error="${fieldName}"]`)?.classList.add("hidden");
+  field.classList.remove("pending-field-invalid");
+  field.removeAttribute("aria-invalid");
 }
 
 function confirmPendingTask(itemId) {
@@ -3641,7 +3780,7 @@ function confirmPendingTask(itemId) {
   let project;
   if (!item.matchedProjectId || item.matchedProjectId === "__new__") {
     if (!item.suggestedProjectName.trim()) {
-      showToast("请先填写新看板名称。");
+      showPendingFieldError(itemId, "suggestedProjectName", "请填写新看板名称");
       return;
     }
     project = createProject(item.suggestedProjectName.trim());
@@ -3661,7 +3800,7 @@ function confirmPendingTask(itemId) {
     rawInput: item.rawEvidence,
   });
   if (item.shouldAddToToday) addTaskToToday(task.id, "ai");
-  removePending(itemId, "boards");
+  removePending(itemId);
   if (state.pendingAIItems.length) renderPending();
 }
 
@@ -3670,7 +3809,7 @@ function confirmPendingNote(itemId) {
   if (!item) return;
   const content = item.content?.trim() || item.rawEvidence?.trim();
   if (!content) {
-    showToast("备注内容不能为空。");
+    showPendingFieldError(itemId, "content", "请填写记录内容");
     return;
   }
   const tags = unique([...(item.noteTags || []), ...extractTags(content)]);
@@ -3685,7 +3824,7 @@ function confirmPendingNote(itemId) {
     updatedAt: nowIso(),
   };
   state.notes.unshift(note);
-  removePending(itemId, "notes");
+  removePending(itemId);
   if (state.pendingAIItems.length) renderPending();
 }
 
@@ -3859,7 +3998,6 @@ function deleteTaskBranch(taskId) {
   state.dailyBoard.pinnedTaskIds = state.dailyBoard.pinnedTaskIds.filter((id) => !taskIds.includes(id));
   state.ui.expandedTaskIds = state.ui.expandedTaskIds.filter((id) => !taskIds.includes(id));
   state.ui.expandedCompletedTaskIds = state.ui.expandedCompletedTaskIds.filter((id) => !taskIds.includes(id));
-  if (state.timer.taskId && taskIds.includes(state.timer.taskId)) state.timer = makeTimerState();
   state.pendingAIItems.forEach((item) => {
     if (taskIds.includes(item.matchedTaskId)) item.matchedTaskId = "";
   });
@@ -3981,7 +4119,7 @@ function openChoiceDialog({ title, eyebrow, choices }) {
 function openAddProjectForm() {
   openForm({
     kind: "add-project",
-    title: "添加总任务看板",
+    title: "添加任务看板",
     eyebrow: "Boards",
     submitLabel: "创建并进入",
     body: `<div class="field"><label for="projectName">看板名称</label><input id="projectName" name="name" required autofocus placeholder="例如：毕业论文" /></div>`,
@@ -3994,16 +4132,16 @@ function openQuickDoingForm() {
     .join("");
   openForm({
     kind: "quick-doing",
-    title: "添加正在做任务",
-    eyebrow: "In Progress",
+    title: "添加工作台任务",
+    eyebrow: "Workspace",
     submitLabel: "添加并插旗",
     body: `
       <div class="field"><label>任务名称</label><input name="title" required autofocus placeholder="现在要推进什么？" /></div>
       <div class="field">
-        <label>所属总任务看板</label>
+        <label>所属任务看板</label>
         <select name="projectId" required>
           ${projectOptions}
-          <option value="__new__">+ 新建总任务看板</option>
+          <option value="__new__">+ 新建任务看板</option>
         </select>
       </div>
       <div class="field"><label>新看板名称（选择新建时填写）</label><input name="newProjectName" placeholder="例如：秋招准备" /></div>
@@ -4154,7 +4292,7 @@ function openQuickDailyForm() {
     eyebrow: "Today",
     submitLabel: "添加到今天",
     body: `
-      <div class="field"><label>总任务看板</label><select name="projectId" required>${projectOptions}<option value="__new__">+ 新建总任务看板</option></select></div>
+      <div class="field"><label>任务看板</label><select name="projectId" required>${projectOptions}<option value="__new__">+ 新建任务看板</option></select></div>
       <div class="field"><label>新看板名称（选择新建时填写）</label><input name="newProjectName" placeholder="例如：个人计划" /></div>
       <div class="field"><label>任务名称</label><input name="title" required autofocus /></div>
     `,
@@ -4468,7 +4606,7 @@ function renderActivityItem(history) {
 }
 
 function activityGroup(type) {
-  if (type === "progress_note" || type === "pomodoro") return "progress";
+  if (type === "progress_note") return "progress";
   if (type === "stuck_note") return "stuck";
   if (type === "retrospective") return "retro";
   return "other";
@@ -4479,7 +4617,6 @@ function historyText(history) {
   if (history.type === "progress_note") return `完成：${content.done || "未填写"}；下一步：${content.nextAction || "待决定"}`;
   if (history.type === "stuck_note") return `${content.stuckPoint || "未填写"}；${content.stuckType || "其他"}`;
   if (history.type === "retrospective") return `发生了：${content.happened || "未填写"}；学到：${content.learned || "未填写"}；下次：${content.next || "待决定"}`;
-  if (history.type === "pomodoro") return `完成 ${content.minutes || 0} 分钟专注`;
   if (history.type === "today_added") return "加入今天要推进";
   if (history.type === "created") return `来源：${content.source || "手动添加"}`;
   return Object.values(content).filter((value) => value !== "").join("；") || historyLabels[history.type] || "";
@@ -4894,128 +5031,6 @@ function compressImageFile(file) {
   });
 }
 
-function getTimerRemainingSeconds() {
-  if (state.timer.status === "running" && state.timer.endAt) {
-    return Math.max(0, Math.ceil((new Date(state.timer.endAt).getTime() - Date.now()) / 1000));
-  }
-  return Math.max(0, Number(state.timer.remainingSeconds || 0));
-}
-
-function startTimer(taskId) {
-  const selectedTask = getTask(taskId);
-  if (!selectedTask) return;
-  const timer = state.timer;
-  if (timer.status === "paused" && timer.taskId && timer.taskId !== selectedTask.id) {
-    showToast(`计时仍绑定在“${getTask(timer.taskId)?.title || "原任务"}”。请先重置。`);
-    return;
-  }
-  if (timer.status === "idle") {
-    timer.mode = "focus";
-    timer.taskId = selectedTask.id;
-    timer.projectId = selectedTask.projectId;
-    timer.remainingSeconds = timer.focusMinutes * 60;
-    timer.startedAt = nowIso();
-  }
-  timer.status = "running";
-  timer.endAt = new Date(Date.now() + timer.remainingSeconds * 1000).toISOString();
-  saveState();
-  render();
-  ensureTimerInterval();
-}
-
-function pauseTimer() {
-  if (state.timer.status !== "running") return;
-  state.timer.remainingSeconds = getTimerRemainingSeconds();
-  state.timer.status = "paused";
-  state.timer.endAt = null;
-  saveState();
-  render();
-}
-
-function resetTimer() {
-  const focusMinutes = state.timer.focusMinutes;
-  const breakMinutes = state.timer.breakMinutes;
-  state.timer = { ...makeTimerState(), focusMinutes, breakMinutes, remainingSeconds: focusMinutes * 60 };
-  saveState();
-  render();
-}
-
-function startBreak() {
-  state.timer.mode = "break";
-  state.timer.status = "running";
-  state.timer.remainingSeconds = state.timer.breakMinutes * 60;
-  state.timer.endAt = new Date(Date.now() + state.timer.remainingSeconds * 1000).toISOString();
-  closeForm();
-  saveState();
-  render();
-  ensureTimerInterval();
-}
-
-function skipBreak() {
-  const focusMinutes = state.timer.focusMinutes;
-  const breakMinutes = state.timer.breakMinutes;
-  state.timer = { ...makeTimerState(), focusMinutes, breakMinutes, remainingSeconds: focusMinutes * 60 };
-  closeForm();
-  saveState();
-  render();
-}
-
-function finishTimerPhase() {
-  const timer = state.timer;
-  if (timer.mode === "focus") {
-    const task = getTask(timer.taskId);
-    if (task) {
-      state.histories.push(makeHistory(task.id, task.projectId, "pomodoro", { minutes: timer.focusMinutes }));
-      task.updatedAt = nowIso();
-      touchProject(task.projectId);
-    }
-    timer.status = "paused";
-    timer.mode = "break";
-    timer.remainingSeconds = timer.breakMinutes * 60;
-    timer.endAt = null;
-    saveState();
-    openChoiceDialog({
-      title: "专注完成",
-      eyebrow: task?.title || "番茄钟",
-      choices: [
-        { action: "start-break", id: "", title: "开始休息", description: `${timer.breakMinutes} 分钟休息倒计时。` },
-        { action: "skip-break", id: "", title: "跳过休息", description: "结束本轮计时。" },
-      ],
-    });
-  } else {
-    showToast("休息结束。");
-    skipBreak();
-  }
-}
-
-function ensureTimerInterval() {
-  if (timerInterval) clearInterval(timerInterval);
-  timerInterval = setInterval(() => {
-    if (state.timer.status !== "running") return;
-    const remaining = getTimerRemainingSeconds();
-    const readout = document.querySelector("#timerReadout");
-    if (readout) readout.textContent = formatDuration(remaining);
-    updateHeaderTimer();
-    if (remaining <= 0) finishTimerPhase();
-  }, 1000);
-}
-
-function updateHeaderTimer() {
-  const timer = state.timer;
-  const task = getTask(timer.taskId);
-  const visible = timer.status === "running" || timer.status === "paused";
-  els.headerTimer.classList.toggle("hidden", !visible);
-  if (visible) {
-    els.headerTimer.textContent = `${timer.status === "running" ? "●" : "Ⅱ"} ${formatDuration(getTimerRemainingSeconds())} · ${task?.title || "番茄钟"}`;
-  }
-}
-
-function formatDuration(totalSeconds) {
-  const seconds = Math.max(0, Number(totalSeconds || 0));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 function dateOffset(dateString, days) {
   const date = new Date(`${dateString}T12:00:00`);
   date.setDate(date.getDate() + days);
@@ -5286,6 +5301,7 @@ async function handleAction(action, trigger) {
   }
   if (action === "workspace-save-item-record") saveWorkspaceItemRecord(id);
   if (action === "workspace-save-context-card") saveWorkspaceContextCard(id);
+  if (action === "workspace-complete-session") await completeWorkspaceSession(id);
   if (action === "workspace-toggle-search") {
     syncWorkspaceSearchInput();
     workspaceDemo.searchOpen = !workspaceDemo.searchOpen;
@@ -5319,6 +5335,13 @@ async function handleAction(action, trigger) {
     workspaceDemo.expandedRecordIds = workspaceDemo.expandedRecordIds.includes(id)
       ? workspaceDemo.expandedRecordIds.filter((recordId) => recordId !== id)
       : [...workspaceDemo.expandedRecordIds, id];
+    saveWorkspaceDemoState();
+    render();
+  }
+  if (action === "workspace-toggle-full-tree") {
+    workspaceDemo.expandedTreeItemIds = workspaceDemo.expandedTreeItemIds.includes(id)
+      ? workspaceDemo.expandedTreeItemIds.filter((itemId) => itemId !== id)
+      : [...workspaceDemo.expandedTreeItemIds, id];
     saveWorkspaceDemoState();
     render();
   }
@@ -5467,42 +5490,6 @@ async function handleAction(action, trigger) {
     refreshNotesSurface();
   }
   if (action === "close-form") closeForm();
-  if (action === "start-timer") startTimer(id);
-  if (action === "pause-timer") pauseTimer();
-  if (action === "reset-timer") resetTimer();
-  if (action === "start-break") startBreak();
-  if (action === "skip-break") skipBreak();
-  if (action === "open-running-task") {
-    const task = getTask(state.timer.taskId);
-    if (task) openProject(task.projectId, task.id);
-  }
-  if (action === "reset-demo") {
-    const resetGuest = isGuestMode;
-    openChoiceDialog({
-      title: resetGuest ? "清空访客数据" : "重置示例数据",
-      eyebrow: "Local data",
-      choices: [
-        {
-          action: "confirm-reset-demo",
-          id: "",
-          title: resetGuest ? "确认清空" : "确认重置",
-          description: resetGuest
-            ? "只清空当前浏览器的新访客数据；旧访客备份和登录账号数据不会被删除。"
-            : cloudReady
-              ? "当前账户中的 FlowTree 数据会被示例数据覆盖。"
-              : "当前浏览器中的 FlowTree 数据会被示例数据覆盖。",
-        },
-      ],
-    });
-  }
-  if (action === "confirm-reset-demo") {
-    state = isGuestMode ? createEmptyGuestState() : createInitialState();
-    syncWorkspaceStateAlias();
-    saveState();
-    closeForm();
-    navigate("home");
-    if (isGuestMode) showToast("访客数据已清空。");
-  }
   if (action === "sign-up") await submitAuth("signup");
   if (action === "request-password-reset") await requestPasswordReset();
   if (action === "toggle-auth-password") toggleAuthPasswordVisibility();
@@ -5541,21 +5528,13 @@ async function handleChange(event) {
     saveState();
   }
 
-  if (event.target.id === "focusMinutes" && state.timer.status === "idle") {
-    state.timer.focusMinutes = Math.max(1, Math.min(180, Number(event.target.value) || 25));
-    state.timer.remainingSeconds = state.timer.focusMinutes * 60;
-    saveState();
-    updateHeaderTimer();
-    const readout = document.querySelector("#timerReadout");
-    if (readout) readout.textContent = formatDuration(state.timer.remainingSeconds);
-  }
-  if (event.target.id === "breakMinutes" && state.timer.status === "idle") {
-    state.timer.breakMinutes = Math.max(1, Math.min(60, Number(event.target.value) || 5));
-    saveState();
-  }
 }
 
 function handleInput(event) {
+  const pendingField = event.target.dataset.pendingField;
+  if (["suggestedProjectName", "content"].includes(pendingField) && event.target.value.trim()) {
+    clearPendingFieldError(event.target.dataset.id, pendingField);
+  }
   if (event.target.id === "thoughtInput") {
     state.draft = event.target.value;
     saveState();
@@ -5682,7 +5661,5 @@ document.addEventListener("visibilitychange", () => {
 
 if (!location.hash) location.hash = "#/doing";
 configureStateStorage();
-loadAppVersion();
 removeLegacyServiceWorkers();
 initializeCloud();
-ensureTimerInterval();
