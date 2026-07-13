@@ -29,12 +29,29 @@ node --test tests/*.test.mjs
 - 导出操作已触发并显示成功提示；导出结构的自动化测试确认不含 token。
 - 应用控制台未出现持续的应用错误或警告。
 
-## 仍需连接外部环境验证
+## GitHub Pages 部署验收
 
-- 在 Supabase 执行 `supabase/migrations/001_user_states.sql`。
-- 使用两个真实测试账号验证注册、session 刷新恢复、退出清屏、同账号跨浏览器恢复和账号间 RLS 隔离。
-- push `main` 后检查 GitHub Actions deploy job、正式 URL 资源状态和线上 `version.json`。
+已通过：
 
-2026-07-13 外部状态：GitHub Pages API 显示现有站点为 `legacy` 构建且 commit `e12a0670...` 状态 `built`。当前 GitHub CLI token 缺少 `workflow` scope，设备授权端点超时，因此新版 workflow 尚未推送，远端 `main` 未移动。
+- PR #1 已合并，远端 `main` 为 `195bca90272277f5cf13b8488cd880ca45aaa3ce`。
+- workflow run `29227566930` 的 build/deploy jobs 成功。
+- deployment `5419909935` 状态为 `success`，Pages API 为 `built`、`build_type: workflow`。
+- 实际部署 artifact 包含全部主要资源，`version.json` 与 JS/CSS cache busting 使用部署 SHA。
+- 对实际部署 artifact 的浏览器回归通过根路由、版本显示、访客新增、刷新恢复、删除、旧 URL 跳转和控制台检查。
+
+当前执行环境直连 `github.io` 时 TLS/浏览器导航超时，因此还需从普通网络浏览器补一次正式 URL 交互确认。
+
+## Supabase 外部验收
+
+已完成：
+
+- 执行 `supabase/migrations/001_user_states.sql`。
+- 未登录 REST 请求返回 401 permission denied，表存在且 anon 不可读取。
+- Email provider 已启用，signup 未禁用。
+
+仍需：
+
+- 使用两个已确认的专用账号验证注册完成、session 刷新恢复、退出清屏、首条 upsert、更新、同账号跨浏览器恢复和账号间 RLS 隔离。
+- 当前 `mailer_autoconfirm: false`；保留测试域被 Supabase 拒绝且没有创建账号。为避免向不相关邮箱发送确认邮件，没有使用随机真实邮箱继续测试。
 
 这些外部验收未全部通过前，不创建 `submission-v1` 标签。
