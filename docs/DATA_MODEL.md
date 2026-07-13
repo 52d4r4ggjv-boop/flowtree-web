@@ -63,11 +63,12 @@ FlowTree submission-v1 使用一个统一状态对象。登录用户在 `public.
 
 ## 本地键
 
-- `flowtree_state_v2`：访客状态，也作为旧版本兼容入口
+- `flowtree_guest_state_v3`：当前访客状态；首次进入为空，只保存该浏览器中新创建的访客数据
+- `flowtree_state_v2`：旧版访客数据，只作为登录账户的一次兼容迁移来源，不自动载入新访客模式
 - `flowtree_state_v2_<userId>`：登录用户本地缓存
 - `flowtree_pending_save_v1_<userId>`：存在即表示本地有待同步修改
 - `flowtree_import_rollback_v1`（sessionStorage）：导入前临时回滚副本
-- `flowtree_state_v1`、`flowtree_workspace_demo_v0`：只读迁移来源，不主动删除
+- `flowtree_state_v1`、`flowtree_workspace_demo_v0`：旧版只读迁移来源，不主动删除，也不自动载入新访客模式
 - Supabase Auth 自己维护的 session 键不属于应用状态，导出时不会包含
 
 ## 规范化和迁移

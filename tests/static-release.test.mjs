@@ -70,4 +70,7 @@ test("state schema, storage API, and RLS migration are present", async () => {
   assert.match(migration, /using \(\(select auth\.uid\(\)\) = user_id\)/);
   assert.match(migration, /with check \(\(select auth\.uid\(\)\) = user_id\)/);
   assert.match(migration, /revoke all on table public\.flowtree_user_states from anon/);
+  assert.match(storage, /flowtree_guest_state_v3/);
+  assert.match(app, /function createEmptyGuestState\(\)/);
+  assert.match(app, /const initial = createEmptyGuestState\(\)/);
 });

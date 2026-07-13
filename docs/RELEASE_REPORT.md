@@ -18,8 +18,8 @@
 | `.gitignore` | 忽略本地 zip、`_site` 和系统文件 |
 | `index.html` | 唯一正式入口、访客提示、auth loading、同步重试、版本展示、统一存储脚本 |
 | `workspace-demo.html` | 改为映射旧 hash 的轻量兼容跳转，不再加载第二套业务代码 |
-| `app.js` | session 恢复、访客模式、统一 schema、工作台迁移、离线/云端同步、pending save、导入导出、图片/状态大小保护、版本读取、旧 Service Worker 注销 |
-| `state-storage.js` | `load/saveGuestState`、用户缓存、云端 load/upsert、flush/retry、export/import |
+| `app.js` | session 恢复、空白访客初始化、访客真实工作台、统一 schema、工作台迁移、离线/云端同步、pending save、导入导出、图片/状态大小保护、版本读取、旧 Service Worker 注销 |
+| `state-storage.js` | 独立 `flowtree_guest_state_v3`、`load/saveGuestState`、用户缓存、云端 load/upsert、flush/retry、export/import |
 | `cloud-config.js` | 数据表切换到 `flowtree_user_states`，继续只使用 publishable key |
 | `styles.css` | 轻量版本、访客、同步与 auth loading 样式 |
 | `version.json` | 本地 fallback 版本；部署时由 Actions 覆盖 |

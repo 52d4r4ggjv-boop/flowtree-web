@@ -99,6 +99,19 @@ test("guest state round-trips without authentication data", async () => {
   assert.equal(JSON.stringify(exported).includes("access_token"), false);
 });
 
+test("guest storage starts in a new namespace without importing legacy state", async () => {
+  const { storage, localStorage } = await createStorage();
+  configure(storage);
+  localStorage.setItem("flowtree_state_v2", JSON.stringify(makeState("legacy task")));
+
+  assert.equal(storage.keys.guest, "flowtree_guest_state_v3");
+  assert.equal(storage.loadGuestState(), null);
+
+  storage.saveGuestState(makeState("new guest task"));
+  assert.equal(storage.loadGuestState().tasks.one.title, "new guest task");
+  assert.equal(JSON.parse(localStorage.getItem("flowtree_state_v2")).tasks.one.title, "legacy task");
+});
+
 test("user cache records pending work until a cloud upsert succeeds", async () => {
   const { storage } = await createStorage();
   const cloud = createFakeCloud();

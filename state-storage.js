@@ -1,5 +1,5 @@
 (function initializeFlowTreeStorage() {
-  const GUEST_STATE_KEY = "flowtree_state_v2";
+  const GUEST_STATE_KEY = "flowtree_guest_state_v3";
   const USER_CACHE_PREFIX = "flowtree_state_v2_";
   const PENDING_SAVE_PREFIX = "flowtree_pending_save_v1_";
 
