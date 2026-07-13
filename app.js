@@ -1,10 +1,17 @@
 const STORAGE_KEY_V2 = "flowtree_state_v2";
 const STORAGE_KEY_V1 = "flowtree_state_v1";
 const WORKSPACE_DEMO_KEY = "flowtree_workspace_demo_v0";
+const BACKUP_SCHEMA_VERSION = 1;
+const IMPORT_ROLLBACK_KEY = "flowtree_import_rollback_v1";
 const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
+const CURRENT_SCHEMA_VERSION = 1;
+const MAX_IMAGE_BYTES = 300 * 1024;
+const MAX_IMAGES_PER_NOTE = 4;
+const MAX_STATE_BYTES = 4 * 1024 * 1024;
 const TODAY = new Date().toISOString().slice(0, 10);
+const FALLBACK_APP_VERSION = "flowtree-v1-local";
 
 const urgencyLabels = {
   today: "今天",
@@ -44,15 +51,6 @@ const historyLabels = {
   unflagged: "取消当前任务",
 };
 
-const workspaceNoteTypeLabels = {
-  idea: "想法",
-  reference: "资料",
-  stuck: "卡点",
-  progress: "进展",
-  decision: "决策",
-  next: "下次继续",
-};
-
 const workspaceItems = [
   {
     id: "item-yuanfudao-metrics",
@@ -67,7 +65,7 @@ const workspaceItems = [
     timePressure: "7 月 10 日前整理进作品集。",
     updatedAt: "6/19 15:17",
     localPath: ["猿辅导实习", "项目复盘", "整理数据指标和反思"],
-    children: ["找出 NPS 变化", "补投诉率口径", "写反思段落"],
+    children: [],
     contextCards: [
       {
         id: "context-yuanfudao-1",
@@ -118,7 +116,7 @@ const workspaceItems = [
     timePressure: "本周先完成可点击 Demo。",
     updatedAt: "6/24 10:22",
     localPath: ["FlowTree 产品设计", "新版工作台", "GZT / DL 信息结构"],
-    children: ["收敛 GZT 卡片字段", "画出 DL 三栏结构", "隐藏系统日志"],
+    children: [],
     contextCards: [
       {
         id: "context-flowtree-1",
@@ -169,7 +167,7 @@ const workspaceItems = [
     timePressure: "下周三前需要向导师汇报。",
     updatedAt: "6/23 21:40",
     localPath: ["毕业论文", "理论与量表", "查找意义建构相关量表"],
-    children: ["查 meaning-making scale", "整理心理幸福感量表", "对比旅后叙事研究"],
+    children: [],
     contextCards: [
       {
         id: "context-thesis-1",
@@ -211,7 +209,7 @@ const workspaceItems = [
     timePressure: "6 月 25 日前需要投递一版。",
     updatedAt: "6/21 18:05",
     localPath: ["求职作品集", "结构设计", "确定作品集项目展示顺序"],
-    children: ["列出候选项目", "定义每个项目的展示目的", "删掉重复案例"],
+    children: [],
     contextCards: [
       {
         id: "context-portfolio-1",
@@ -256,7 +254,9 @@ let authRecoveryMode = false;
 let authRecoverySession = null;
 let authFallbackTimer = null;
 let explicitSignOutRequested = false;
-let state = loadState();
+let authState = "loading";
+let isGuestMode = false;
+let state = createDefaultState();
 let activeForm = null;
 let toastTimer = null;
 let timerInterval = null;
@@ -264,7 +264,8 @@ let boardOrigin = "boards";
 let taskNoteDraftImages = {};
 let draggedTaskId = null;
 let lastDeletedStateSnapshot = null;
-let workspaceDemo = loadWorkspaceDemoState();
+let pendingBackupImport = null;
+let workspaceDemo = normalizeWorkspaceDemoState(null);
 
 const primaryRouteMeta = {
   home: { label: "首页", title: "首页" },
@@ -295,6 +296,9 @@ const els = {
   formActions: document.querySelector("#formActions"),
   toast: document.querySelector("#toast"),
   taskContextMenu: document.querySelector("#taskContextMenu"),
+  appVersion: document.querySelector("#appVersion"),
+  guestNotice: document.querySelector("#guestNotice"),
+  backupFileInput: document.querySelector("#backupFileInput"),
   authGate: document.querySelector("#authGate"),
   authTitle: document.querySelector("#authTitle"),
   authCopy: document.querySelector("#authCopy"),
@@ -308,6 +312,31 @@ const els = {
   authSubmitButton: document.querySelector("#authSubmitButton"),
   authSecondaryActions: document.querySelector("#authSecondaryActions"),
 };
+
+async function loadAppVersion() {
+  if (!els.appVersion) return;
+  try {
+    const response = await fetch("version.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("Version metadata is unavailable");
+    const version = await response.json();
+    const shortSha = version.commit && version.commit !== "local" ? version.commit.slice(0, 7) : "local";
+    els.appVersion.textContent = `${version.version || "flowtree-v1"} · ${shortSha}`;
+    els.appVersion.title = version.deployedAt ? `部署时间：${formatDateTime(version.deployedAt)}` : "本地版本";
+  } catch (error) {
+    els.appVersion.textContent = FALLBACK_APP_VERSION;
+    els.appVersion.title = "本地版本";
+  }
+}
+
+async function removeLegacyServiceWorkers() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+  } catch (error) {
+    console.warn("Legacy service worker cleanup failed", error);
+  }
+}
 
 function nowIso() {
   return new Date().toISOString();
@@ -419,99 +448,190 @@ function navigate(path) {
   }
 }
 
+function createDefaultState() {
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    version: 2,
+    projects: [],
+    tasks: {},
+    histories: [],
+    pendingAIItems: [],
+    dailyBoard: {
+      date: TODAY,
+      todayTaskIds: [],
+      completedTaskIds: [],
+      pinnedTaskIds: [],
+    },
+    notes: [],
+    recentInputs: [],
+    draft: "",
+    timer: makeTimerState(),
+    workspace: normalizeWorkspaceDemoState(null),
+    preferences: {},
+    metadata: {
+      lastModifiedAt: null,
+      lastSyncedAt: null,
+    },
+    ui: {
+      expandedTaskIds: [],
+      expandedCompletedTaskIds: [],
+      sidebarCollapsed: false,
+      selectedTaskByProject: {},
+      activityScope: "subtree",
+      activityFilter: "all",
+      notesView: "all",
+      noteTag: "",
+      noteSearch: "",
+      noteManualTags: [],
+      carryoverPromptedFor: "",
+    },
+  };
+}
+
+function validateState(rawState) {
+  if (!rawState || typeof rawState !== "object" || Array.isArray(rawState)) return false;
+  if (!rawState.tasks || typeof rawState.tasks !== "object" || Array.isArray(rawState.tasks)) return false;
+  if (!Array.isArray(rawState.projects)) return false;
+  if (rawState.notes != null && !Array.isArray(rawState.notes)) return false;
+  if (rawState.schemaVersion != null && (!Number.isInteger(Number(rawState.schemaVersion)) || Number(rawState.schemaVersion) < 1)) return false;
+  return true;
+}
+
+function migrateState(rawState) {
+  if (!validateState(rawState)) throw new Error("Invalid FlowTree state");
+  if (Number(rawState.schemaVersion || CURRENT_SCHEMA_VERSION) > CURRENT_SCHEMA_VERSION) {
+    throw new Error("This FlowTree data was created by a newer app version");
+  }
+  if (Number(rawState.version || 0) < 2 || Array.isArray(rawState.dailyBoard?.columns)) {
+    return migrateV1(rawState);
+  }
+  return { ...rawState, schemaVersion: CURRENT_SCHEMA_VERSION };
+}
+
+function normalizeState(rawState) {
+  return normalizeV2(migrateState(rawState));
+}
+
+function loadLegacyWorkspaceState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKSPACE_DEMO_KEY) || "null");
+    return saved ? normalizeWorkspaceDemoState(saved) : null;
+  } catch (error) {
+    console.warn("Legacy workspace state could not be loaded", error);
+    return null;
+  }
+}
+
+function withLegacyWorkspace(rawState) {
+  if (rawState?.workspace) return rawState;
+  const legacyWorkspace = loadLegacyWorkspaceState();
+  return legacyWorkspace ? { ...rawState, workspace: legacyWorkspace } : rawState;
+}
+
 function loadState() {
   try {
-    const v2 = localStorage.getItem(getLocalStateKey());
-    if (v2) return normalizeV2(JSON.parse(v2));
+    const stored = window.FlowTreeStorage?.loadGuestState();
+    if (stored) return normalizeState(withLegacyWorkspace(stored));
 
     const v1 = localStorage.getItem(STORAGE_KEY_V1);
     if (v1) {
-      const migrated = migrateV1(JSON.parse(v1));
-      localStorage.setItem(getLocalStateKey(), JSON.stringify(migrated));
+      const migrated = normalizeState(withLegacyWorkspace(JSON.parse(v1)));
+      window.FlowTreeStorage?.saveGuestState(migrated);
       return migrated;
     }
   } catch (error) {
-    console.warn("FlowTree state could not be loaded", error);
+    console.warn("FlowTree guest state could not be loaded", error);
   }
 
   const initial = createInitialState();
-  localStorage.setItem(getLocalStateKey(), JSON.stringify(initial));
+  window.FlowTreeStorage?.saveGuestState(initial);
   return initial;
 }
 
 function loadWorkspaceDemoState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(WORKSPACE_DEMO_KEY) || "null");
-    return {
-      foregroundId: saved?.foregroundId || "inbox",
-      floatingOpen: Boolean(saved?.floatingOpen),
-      selectedTaskId: saved?.selectedTaskId || "",
-      itemFields: saved?.itemFields && typeof saved.itemFields === "object" ? saved.itemFields : {},
-      searchOpen: Boolean(saved?.searchOpen),
-      recordSearch: saved?.recordSearch || "",
-      recordFilter: saved?.recordFilter || "all",
-      recentSearches: Array.isArray(saved?.recentSearches) ? saved.recentSearches.slice(0, 5) : [],
-      composerItemId: saved?.composerItemId || "",
-      editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
-      expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
-      records: Array.isArray(saved?.records) ? saved.records : [],
-      contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
-    };
-  } catch (error) {
-    console.warn("Workspace demo state could not be loaded", error);
-    return {
-      foregroundId: "inbox",
-      floatingOpen: false,
-      selectedTaskId: "",
-      itemFields: {},
-      searchOpen: false,
-      recordSearch: "",
-      recordFilter: "all",
-      recentSearches: [],
-      composerItemId: "",
-      editingField: null,
-      expandedRecordIds: [],
-      records: [],
-      contextCards: {},
-    };
-  }
+  return normalizeWorkspaceDemoState(state.workspace || loadLegacyWorkspaceState());
+}
+
+function syncWorkspaceStateAlias() {
+  state.workspace = normalizeWorkspaceDemoState(state.workspace);
+  workspaceDemo = state.workspace;
 }
 
 function saveWorkspaceDemoState() {
-  localStorage.setItem(WORKSPACE_DEMO_KEY, JSON.stringify(workspaceDemo));
+  state.workspace = normalizeWorkspaceDemoState(workspaceDemo);
+  workspaceDemo = state.workspace;
+  saveState();
+}
+
+function normalizeWorkspaceDemoState(saved) {
+  return {
+    foregroundId: saved?.foregroundId || "inbox",
+    selectedTaskId: saved?.selectedTaskId || "",
+    itemFields: saved?.itemFields && typeof saved.itemFields === "object" ? saved.itemFields : {},
+    searchOpen: Boolean(saved?.searchOpen),
+    recordSearch: saved?.recordSearch || "",
+    recordFilter: saved?.recordFilter || "all",
+    recentSearches: Array.isArray(saved?.recentSearches) ? saved.recentSearches.slice(0, 5) : [],
+    composerItemId: saved?.composerItemId || "",
+    editingField: saved?.editingField && typeof saved.editingField === "object" ? saved.editingField : null,
+    expandedRecordIds: Array.isArray(saved?.expandedRecordIds) ? saved.expandedRecordIds : [],
+    records: Array.isArray(saved?.records) ? saved.records : [],
+    contextCards: saved?.contextCards && typeof saved.contextCards === "object" ? saved.contextCards : {},
+  };
 }
 
 function getLocalStateKey(userId = cloudUser?.id) {
   return userId ? `${STORAGE_KEY_V2}_${userId}` : STORAGE_KEY_V2;
 }
 
-function serializeStateForStorage() {
+function serializeStateValue(rawState) {
   return JSON.parse(
-    JSON.stringify(state, function omitTemporaryImageData(key, value) {
+    JSON.stringify(rawState, function omitTemporaryImageData(key, value) {
       if (key === "dataUrl" && this?.path) return undefined;
       return value;
     })
   );
 }
 
+function serializeStateForStorage() {
+  state.workspace = normalizeWorkspaceDemoState(workspaceDemo || state.workspace);
+  return serializeStateValue(state);
+}
+
+function configureStateStorage() {
+  if (!window.FlowTreeStorage) throw new Error("FlowTree storage module did not load");
+  window.FlowTreeStorage.configure({
+    normalizeState,
+    validateState,
+    serializeState: serializeStateValue,
+    getClient: () => cloudClient,
+    getTable: () => window.FlowTreeCloud?.config?.stateTable || "flowtree_user_states",
+    getSchemaVersion: () => CURRENT_SCHEMA_VERSION,
+  });
+}
+
 function normalizeV2(saved) {
   const initialTimer = makeTimerState();
   const tasks = Object.fromEntries(
-    Object.entries(saved.tasks || {}).map(([id, task]) => [
-      id,
-      {
-        ...task,
-        childIds: task.childIds || [],
-        valueTags: task.valueTags || [],
-        plannedDate: task.plannedDate || "",
-        plannedTime: task.plannedTime || "",
-        deadlineDate: task.deadlineDate || "",
-        deadlineTime: task.deadlineTime || "",
-      },
-    ])
+    Object.entries(saved.tasks || {})
+      .filter(([, task]) => task && typeof task === "object" && !Array.isArray(task))
+      .map(([id, task]) => [
+        id,
+        {
+          ...task,
+          id: task.id || id,
+          title: String(task.title || "未命名任务"),
+          childIds: Array.isArray(task.childIds) ? task.childIds : [],
+          valueTags: Array.isArray(task.valueTags) ? task.valueTags : [],
+          plannedDate: task.plannedDate || "",
+          plannedTime: task.plannedTime || "",
+          deadlineDate: task.deadlineDate || "",
+          deadlineTime: task.deadlineTime || "",
+        },
+      ])
   );
   const dailyDate = saved.dailyBoard?.date || TODAY;
-  let todayTaskIds = unique(saved.dailyBoard?.todayTaskIds || []);
+  let todayTaskIds = unique(Array.isArray(saved.dailyBoard?.todayTaskIds) ? saved.dailyBoard.todayTaskIds : []);
   if (dailyDate === TODAY) {
     todayTaskIds.forEach((taskId) => {
       if (tasks[taskId] && !tasks[taskId].plannedDate) tasks[taskId].plannedDate = TODAY;
@@ -523,14 +643,14 @@ function normalizeV2(saved) {
     }
   });
   const projects = Array.isArray(saved.projects)
-    ? saved.projects.map((project) => {
-        const currentTaskIds = unique([...(project.currentTaskIds || []), project.currentTaskId].filter(Boolean)).filter((taskId) => {
+    ? saved.projects.filter((project) => project && typeof project === "object" && !Array.isArray(project)).map((project) => {
+        const currentTaskIds = unique([...(Array.isArray(project.currentTaskIds) ? project.currentTaskIds : []), project.currentTaskId].filter(Boolean)).filter((taskId) => {
           const task = tasks[taskId];
           return task && task.status !== "completed";
         });
         return {
           ...project,
-          topLevelTaskIds: project.topLevelTaskIds || [],
+          topLevelTaskIds: Array.isArray(project.topLevelTaskIds) ? project.topLevelTaskIds : [],
           currentTaskIds,
           currentTaskId: currentTaskIds[0] || null,
         };
@@ -538,6 +658,7 @@ function normalizeV2(saved) {
     : [];
 
   return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     version: 2,
     projects,
     tasks,
@@ -546,11 +667,11 @@ function normalizeV2(saved) {
     dailyBoard: {
       date: dailyDate,
       todayTaskIds,
-      completedTaskIds: unique(saved.dailyBoard?.completedTaskIds || []),
-      pinnedTaskIds: unique(saved.dailyBoard?.pinnedTaskIds || []),
+      completedTaskIds: unique(Array.isArray(saved.dailyBoard?.completedTaskIds) ? saved.dailyBoard.completedTaskIds : []),
+      pinnedTaskIds: unique(Array.isArray(saved.dailyBoard?.pinnedTaskIds) ? saved.dailyBoard.pinnedTaskIds : []),
     },
     notes: Array.isArray(saved.notes)
-      ? saved.notes.map((note) => ({
+      ? saved.notes.filter((note) => note && typeof note === "object" && !Array.isArray(note)).map((note) => ({
           ...note,
           tags: note.tags || [],
           taskId: note.taskId || null,
@@ -561,10 +682,16 @@ function normalizeV2(saved) {
       : [],
     recentInputs: Array.isArray(saved.recentInputs) ? saved.recentInputs.slice(0, 5) : [],
     draft: saved.draft || "",
-    timer: { ...initialTimer, ...(saved.timer || {}) },
+    timer: { ...initialTimer, ...(saved.timer && typeof saved.timer === "object" && !Array.isArray(saved.timer) ? saved.timer : {}) },
+    workspace: normalizeWorkspaceDemoState(saved.workspace || saved.workspaceDemo),
+    preferences: saved.preferences && typeof saved.preferences === "object" && !Array.isArray(saved.preferences) ? saved.preferences : {},
+    metadata: {
+      lastModifiedAt: saved.metadata?.lastModifiedAt || null,
+      lastSyncedAt: saved.metadata?.lastSyncedAt || null,
+    },
     ui: {
-      expandedTaskIds: saved.ui?.expandedTaskIds || [],
-      expandedCompletedTaskIds: saved.ui?.expandedCompletedTaskIds || [],
+      expandedTaskIds: Array.isArray(saved.ui?.expandedTaskIds) ? saved.ui.expandedTaskIds : [],
+      expandedCompletedTaskIds: Array.isArray(saved.ui?.expandedCompletedTaskIds) ? saved.ui.expandedCompletedTaskIds : [],
       sidebarCollapsed: Boolean(saved.ui?.sidebarCollapsed),
       selectedTaskByProject: saved.ui?.selectedTaskByProject || {},
       activityScope: saved.ui?.activityScope || "subtree",
@@ -572,7 +699,7 @@ function normalizeV2(saved) {
       notesView: saved.ui?.notesView || "all",
       noteTag: saved.ui?.noteTag || "",
       noteSearch: saved.ui?.noteSearch || "",
-      noteManualTags: saved.ui?.noteManualTags || [],
+      noteManualTags: Array.isArray(saved.ui?.noteManualTags) ? saved.ui.noteManualTags : [],
       carryoverPromptedFor: saved.ui?.carryoverPromptedFor || "",
     },
   };
@@ -864,14 +991,118 @@ function normalizePendingItem(item) {
 
 function saveState() {
   try {
-    localStorage.setItem(getLocalStateKey(), JSON.stringify(serializeStateForStorage()));
-    scheduleCloudSave();
+    state.schemaVersion = CURRENT_SCHEMA_VERSION;
+    state.metadata = {
+      ...(state.metadata || {}),
+      lastModifiedAt: nowIso(),
+    };
+    const snapshot = serializeStateForStorage();
+    const stateSize = new Blob([JSON.stringify(snapshot)]).size;
+    if (stateSize > MAX_STATE_BYTES) {
+      showToast("数据已接近浏览器安全上限，请先导出备份并减少记录中的图片。");
+      return false;
+    }
+    if (cloudUser?.id) {
+      window.FlowTreeStorage.saveUserCache(cloudUser.id, snapshot);
+      scheduleCloudSave();
+    } else {
+      window.FlowTreeStorage.saveGuestState(snapshot);
+      if (isGuestMode) setSyncStatus("访客 · 仅本机");
+    }
     return true;
   } catch (error) {
     console.warn("FlowTree state could not be saved", error);
     showToast("本地存储空间不足，请减少记录中的图片。");
     return false;
   }
+}
+
+function createBackupPayload() {
+  return window.FlowTreeStorage.exportState(serializeStateForStorage(), {
+    version: FALLBACK_APP_VERSION,
+  });
+}
+
+function makeBackupFileName() {
+  const date = new Date().toISOString().slice(0, 10);
+  return `flowtree-${date}-schema-v${CURRENT_SCHEMA_VERSION}.json`;
+}
+
+function exportBackup() {
+  const payload = createBackupPayload();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = makeBackupFileName();
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("已导出本地备份。");
+}
+
+function requestBackupImport() {
+  if (!els.backupFileInput) {
+    showToast("没有找到导入入口。");
+    return;
+  }
+  els.backupFileInput.value = "";
+  els.backupFileInput.click();
+}
+
+async function prepareBackupImport(file) {
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    const normalized = normalizeBackupPayload(payload);
+    pendingBackupImport = normalized;
+    openChoiceDialog({
+      title: "导入本地备份",
+      eyebrow: "Backup",
+      choices: [
+        {
+          action: "confirm-import-backup",
+          id: "",
+          title: "覆盖当前本地数据",
+          description: `备份时间：${formatDateTime(normalized.exportedAt)}。当前浏览器中的数据会被这份备份替换。`,
+        },
+      ],
+    });
+  } catch (error) {
+    console.warn("FlowTree backup could not be imported", error);
+    pendingBackupImport = null;
+    showToast("备份文件无效，未导入。");
+  }
+}
+
+function normalizeBackupPayload(payload) {
+  if (!payload || (payload.app && payload.app !== "FlowTree")) throw new Error("Not a FlowTree backup");
+  const importedState = window.FlowTreeStorage.importState(payload);
+  return {
+    schemaVersion: Number(payload.schemaVersion || importedState.schemaVersion || BACKUP_SCHEMA_VERSION),
+    exportedAt: payload.exportedAt || nowIso(),
+    state: importedState,
+  };
+}
+
+function confirmBackupImport() {
+  if (!pendingBackupImport) {
+    showToast("没有可导入的备份。");
+    return;
+  }
+  try {
+    sessionStorage.setItem(IMPORT_ROLLBACK_KEY, JSON.stringify(createBackupPayload()));
+  } catch (error) {
+    console.warn("Pre-import rollback backup could not be persisted", error);
+  }
+  state = pendingBackupImport.state;
+  syncWorkspaceStateAlias();
+  saveState();
+  pendingBackupImport = null;
+  closeForm();
+  render();
+  showToast("已导入本地备份。");
 }
 
 function setSyncStatus(label, tone = "") {
@@ -882,7 +1113,7 @@ function setSyncStatus(label, tone = "") {
 
 function scheduleCloudSave() {
   if (!cloudReady || !cloudUser || !cloudClient) return;
-  setSyncStatus("待同步", "pending");
+  setSyncStatus("正在保存", "pending");
   clearTimeout(cloudSaveTimer);
   cloudSaveTimer = setTimeout(() => {
     pushCloudState();
@@ -897,27 +1128,18 @@ async function pushCloudState(force = false) {
   }
   cloudSaveInFlight = true;
   cloudSaveQueued = false;
-  setSyncStatus("同步中", "pending");
-  const payload = {
-    user_id: cloudUser.id,
-    state: serializeStateForStorage(),
-    revision: Date.now(),
-    updated_at: nowIso(),
-  };
+  setSyncStatus("正在保存", "pending");
   try {
-    const { data, error } = await cloudClient
-      .from(window.FlowTreeCloud.config.stateTable)
-      .upsert(payload, { onConflict: "user_id" })
-      .select("updated_at")
-      .single();
-    if (error) throw error;
-    lastCloudUpdatedAt = data?.updated_at || payload.updated_at;
-    setSyncStatus("已同步", "success");
+    const result = await window.FlowTreeStorage.saveCloudState(cloudUser.id, serializeStateForStorage());
+    lastCloudUpdatedAt = result.updatedAt;
+    state.metadata = { ...(state.metadata || {}), lastSyncedAt: result.updatedAt };
+    window.FlowTreeStorage.saveUserCache(cloudUser.id, serializeStateForStorage(), { markPending: false });
+    setSyncStatus("已保存到云端", "success");
     return true;
   } catch (error) {
     console.warn("FlowTree cloud sync failed", error);
-    setSyncStatus("同步失败", "error");
-    if (force) showToast("云端保存失败，请检查网络或 Supabase 配置。");
+    setSyncStatus(navigator.onLine ? "同步失败，点击重试" : "已保存到本地，等待同步", "error");
+    if (force) showToast("数据已保存在本地，云端暂未同步。请检查网络后重试。");
     return false;
   } finally {
     cloudSaveInFlight = false;
@@ -926,6 +1148,21 @@ async function pushCloudState(force = false) {
       scheduleCloudSave();
     }
   }
+}
+
+async function flushPendingSave() {
+  clearTimeout(cloudSaveTimer);
+  if (!cloudUser?.id || !window.FlowTreeStorage.hasPendingSave(cloudUser.id)) return true;
+  return pushCloudState(true);
+}
+
+async function retryPendingSave() {
+  if (!cloudUser?.id) return false;
+  if (!window.FlowTreeStorage.hasPendingSave(cloudUser.id)) {
+    setSyncStatus("已保存到云端", "success");
+    return true;
+  }
+  return pushCloudState(true);
 }
 
 function setAuthMessage(message = "", tone = "") {
@@ -1018,16 +1255,40 @@ function hasPasswordRecoveryInUrl() {
   );
 }
 
-function showAuthGate(message = "", tone = message ? "info" : "") {
+function showAuthGate(message = "", tone = message ? "info" : "", { loading = false } = {}) {
   els.authGate?.classList.remove("hidden");
+  els.authGate?.classList.toggle("auth-loading", loading);
   document.body.classList.add("auth-locked");
+  els.guestNotice?.classList.add("hidden");
+  if (loading) {
+    if (els.authTitle) els.authTitle.textContent = "正在恢复登录状态";
+    if (els.authCopy) els.authCopy.textContent = "正在安全检查本机保存的登录状态，不会初始化或覆盖用户数据。";
+  }
   setAuthMessage(message, tone);
 }
 
 function hideAuthGate() {
   els.authGate?.classList.add("hidden");
+  els.authGate?.classList.remove("auth-loading");
   document.body.classList.remove("auth-locked");
   setAuthMessage("");
+  els.guestNotice?.classList.toggle("hidden", !isGuestMode);
+}
+
+function enterGuestMode(message = "") {
+  clearTimeout(authFallbackTimer);
+  authState = "ready";
+  isGuestMode = true;
+  cloudUser = null;
+  cloudReady = false;
+  state = loadState();
+  syncWorkspaceStateAlias();
+  resetAuthFormMode();
+  updateAccountUI();
+  hideAuthGate();
+  setSyncStatus("访客 · 仅本机");
+  render({ persist: false });
+  if (message) showToast(message);
 }
 
 function showPasswordRecovery() {
@@ -1126,8 +1387,12 @@ function cleanAuthCallbackUrl() {
 
 function showSignedOutGate(message = getSignedOutPrompt(), tone = "info") {
   clearTimeout(authFallbackTimer);
+  authState = "signed-out";
+  isGuestMode = false;
   cloudUser = null;
   cloudReady = false;
+  state = createDefaultState();
+  syncWorkspaceStateAlias();
   resetAuthFormMode();
   updateAccountUI();
   setSyncStatus("未登录");
@@ -1167,7 +1432,7 @@ function getLegacyStateForMigration() {
   if (localStorage.getItem(LEGACY_CLAIMED_KEY)) return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY_V2);
-    return raw ? normalizeV2(JSON.parse(raw)) : null;
+    return raw ? normalizeState(withLegacyWorkspace(JSON.parse(raw))) : null;
   } catch (error) {
     console.warn("Legacy state could not be prepared for migration", error);
     return null;
@@ -1175,80 +1440,103 @@ function getLegacyStateForMigration() {
 }
 
 async function loadCloudState() {
-  setSyncStatus("读取中", "pending");
-  const { data, error } = await cloudClient
-    .from(window.FlowTreeCloud.config.stateTable)
-    .select("state, updated_at")
-    .eq("user_id", cloudUser.id)
-    .maybeSingle();
-  if (error) throw error;
+  const userId = cloudUser.id;
+  const cachedState = window.FlowTreeStorage.loadUserCache(userId);
+  const hasPendingLocalSave = Boolean(cachedState && window.FlowTreeStorage.hasPendingSave(userId));
 
-  if (data?.state && Object.keys(data.state).length) {
-    state = normalizeV2(data.state);
-    lastCloudUpdatedAt = data.updated_at || "";
+  if (cachedState) {
+    state = cachedState;
+    syncWorkspaceStateAlias();
+    hideAuthGate();
+    setSyncStatus(hasPendingLocalSave ? "已保存到本地，等待同步" : "正在读取云端", "pending");
+    render({ persist: false });
   } else {
-    state = getLegacyStateForMigration() || createInitialState();
-    localStorage.setItem(LEGACY_CLAIMED_KEY, cloudUser.id);
-    cloudReady = true;
-    await pushCloudState(true);
+    setSyncStatus("正在读取云端", "pending");
   }
 
-  localStorage.setItem(getLocalStateKey(), JSON.stringify(serializeStateForStorage()));
-  setSyncStatus("已同步", "success");
+  const cloudRecord = await window.FlowTreeStorage.loadCloudState(userId);
+  if (cloudRecord.exists && !hasPendingLocalSave) {
+    state = cloudRecord.state;
+    lastCloudUpdatedAt = cloudRecord.updatedAt;
+    state.metadata = { ...(state.metadata || {}), lastSyncedAt: cloudRecord.updatedAt || null };
+    syncWorkspaceStateAlias();
+    window.FlowTreeStorage.saveUserCache(userId, serializeStateForStorage(), { markPending: false });
+    setSyncStatus("已保存到云端", "success");
+    return;
+  }
+
+  if (cloudRecord.exists && hasPendingLocalSave) {
+    lastCloudUpdatedAt = cloudRecord.updatedAt;
+    await pushCloudState(true);
+    return;
+  }
+
+  const legacyState = cachedState ? null : getLegacyStateForMigration();
+  state = cachedState || legacyState || createInitialState();
+  syncWorkspaceStateAlias();
+  window.FlowTreeStorage.saveUserCache(userId, serializeStateForStorage());
+  if (legacyState) localStorage.setItem(LEGACY_CLAIMED_KEY, userId);
+  await pushCloudState(true);
 }
 
 async function refreshCloudState() {
   if (!cloudReady || !cloudUser || !cloudClient || cloudSaveInFlight) return;
   try {
-    const { data, error } = await cloudClient
-      .from(window.FlowTreeCloud.config.stateTable)
-      .select("state, updated_at")
-      .eq("user_id", cloudUser.id)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data?.state || !data.updated_at || data.updated_at === lastCloudUpdatedAt) return;
-    state = normalizeV2(data.state);
-    lastCloudUpdatedAt = data.updated_at;
-    localStorage.setItem(getLocalStateKey(), JSON.stringify(serializeStateForStorage()));
-    render();
+    if (window.FlowTreeStorage.hasPendingSave(cloudUser.id)) {
+      await retryPendingSave();
+      return;
+    }
+    const cloudRecord = await window.FlowTreeStorage.loadCloudState(cloudUser.id);
+    if (!cloudRecord.exists || !cloudRecord.updatedAt || cloudRecord.updatedAt === lastCloudUpdatedAt) return;
+    state = cloudRecord.state;
+    lastCloudUpdatedAt = cloudRecord.updatedAt;
+    state.metadata = { ...(state.metadata || {}), lastSyncedAt: cloudRecord.updatedAt };
+    syncWorkspaceStateAlias();
+    window.FlowTreeStorage.saveUserCache(cloudUser.id, serializeStateForStorage(), { markPending: false });
+    render({ persist: false });
     hydrateCloudImages();
     showToast("已载入其他设备上的最新修改。");
   } catch (error) {
     console.warn("FlowTree cloud refresh failed", error);
-    setSyncStatus("离线", "error");
+    setSyncStatus(navigator.onLine ? "同步失败，点击重试" : "已保存到本地，等待同步", "error");
   }
 }
 
 async function handleCloudSession(session) {
   const nextUser = session?.user || null;
   if (!nextUser) {
-    scheduleSignedOutGate();
+    showSignedOutGate();
     return;
   }
   clearTimeout(authFallbackTimer);
+  authState = "loading";
+  isGuestMode = false;
   resetAuthFormMode();
   rememberCloudUser(nextUser);
   if (cloudUser?.id === nextUser.id && cloudReady) return;
 
   cloudUser = nextUser;
+  cloudReady = true;
   updateAccountUI();
-  showAuthGate("正在读取你的数据...");
+  showAuthGate("正在读取你的数据...", "info", { loading: true });
   try {
     await loadCloudState();
-    cloudReady = true;
+    authState = "ready";
     hideAuthGate();
     cleanAuthCallbackUrl();
-    render();
+    render({ persist: false });
     hydrateCloudImages();
   } catch (error) {
     console.warn("FlowTree cloud state could not be loaded", error);
-    const cached = localStorage.getItem(getLocalStateKey());
+    const cached = window.FlowTreeStorage.loadUserCache(nextUser.id);
     if (cached) {
-      state = normalizeV2(JSON.parse(cached));
+      state = cached;
+      syncWorkspaceStateAlias();
       cloudReady = true;
+      authState = "ready";
       hideAuthGate();
-      setSyncStatus("离线缓存", "error");
-      render();
+      setSyncStatus("已保存到本地，等待同步", "error");
+      render({ persist: false });
       return;
     }
     showAuthGate("无法读取云端数据，请检查网络后重试。", "error");
@@ -1257,8 +1545,7 @@ async function handleCloudSession(session) {
 
 async function initializeCloud() {
   if (!window.FlowTreeCloud?.isConfigured()) {
-    setSyncStatus("仅本机");
-    render();
+    enterGuestMode();
     return;
   }
   try {
@@ -1271,7 +1558,8 @@ async function initializeCloud() {
         : lastUser?.email
           ? `正在恢复 ${lastUser.email} 的登录状态...`
           : "正在检查登录状态...",
-      "info"
+      "info",
+      { loading: true }
     );
     cloudClient.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY" || (session && hasPasswordRecoveryInUrl())) {
@@ -1294,7 +1582,7 @@ async function initializeCloud() {
             scheduleSignedOutGate("密码设置链接没有成功打开。请重新发送设置/重置密码邮件，并确认 Supabase Redirect URL 包含线上地址。", 5200, "error");
             return;
           }
-          scheduleSignedOutGate();
+          showSignedOutGate();
         }, 0);
       }
     });
@@ -1308,12 +1596,12 @@ async function initializeCloud() {
     } else if (hasPasswordRecoveryInUrl()) {
       scheduleSignedOutGate("密码设置链接没有成功打开。请重新发送设置/重置密码邮件，并确认 Supabase Redirect URL 包含线上地址。", 5200, "error");
     } else {
-      scheduleSignedOutGate();
+      showSignedOutGate();
     }
   } catch (error) {
     console.warn("FlowTree cloud could not initialize", error);
     setSyncStatus("云端未连接", "error");
-    showAuthGate("云端配置无效或依赖加载失败。", "error");
+    showSignedOutGate("云端暂时不可用。你可以检查网络后登录，或先以访客模式使用。", "error");
   }
 }
 
@@ -1415,7 +1703,7 @@ async function signOut() {
   while (cloudSaveInFlight) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  await pushCloudState(true);
+  await flushPendingSave();
   explicitSignOutRequested = true;
   const { error } = await cloudClient.auth.signOut();
   if (error) {
@@ -1423,7 +1711,10 @@ async function signOut() {
     showToast("退出失败，请稍后重试。");
     return;
   }
-  state = createInitialState();
+  state = createDefaultState();
+  syncWorkspaceStateAlias();
+  authState = "signed-out";
+  isGuestMode = false;
   cloudUser = null;
   cloudReady = false;
   localStorage.removeItem(LAST_CLOUD_USER_KEY);
@@ -1587,8 +1878,9 @@ function touchProject(projectId) {
   if (project) project.updatedAt = nowIso();
 }
 
-function render() {
-  if (window.FlowTreeCloud?.isConfigured() && !cloudUser) {
+function render(options = {}) {
+  const shouldPersist = options.persist !== false;
+  if (window.FlowTreeCloud?.isConfigured() && !cloudUser && !isGuestMode) {
     els.appView.innerHTML = "";
     return;
   }
@@ -1608,7 +1900,7 @@ function render() {
   if (route.name === "daily") renderDaily();
   if (route.name === "board") renderTaskBoard(route);
 
-  saveState();
+  if (shouldPersist) saveState();
 }
 
 function updateNavigation(route) {
@@ -2006,15 +2298,12 @@ function renderWorkspaceDemo() {
         </div>
         <div class="page-actions">
           <button class="secondary-button" type="button" data-action="workspace-demo-noop">添加到工作台</button>
-          <button class="secondary-button" type="button" data-action="workspace-open-float">打开记录浮窗</button>
         </div>
       </header>
 
       <div class="workspace-item-grid">
         ${items.map(renderWorkspaceThreadCard).join("")}
       </div>
-
-      ${renderWorkspaceFloatingPanel(items)}
     </section>
   `;
 }
@@ -2126,14 +2415,13 @@ function renderWorkspaceThread(route) {
           ${renderWorkspaceRecordsPanel(item, referenceRecords, systemRecords)}
         </aside>
       </div>
-
-      ${renderWorkspaceFloatingPanel(items)}
     </section>
   `;
   focusWorkspaceCanvasInput();
 }
 
 function renderWorkspaceLocalStructure(item) {
+  const childList = Array.isArray(item.children) ? item.children.filter(Boolean) : [];
   return `
     <div class="section-header">
       <div>
@@ -2153,12 +2441,18 @@ function renderWorkspaceLocalStructure(item) {
         )
         .join("")}
     </ol>
-    <div class="workspace-child-list">
-      <h3>相关子任务</h3>
-      <ul>
-        ${item.children.map((child) => `<li>${escapeHtml(child)}</li>`).join("")}
-      </ul>
-    </div>
+    ${
+      childList.length
+        ? `
+          <div class="workspace-child-list">
+            <h3>相关子任务</h3>
+            <ul>
+              ${childList.map((child) => `<li>${escapeHtml(child)}</li>`).join("")}
+            </ul>
+          </div>
+        `
+        : ""
+    }
     <button class="secondary-button" type="button" data-action="workspace-demo-noop">查看完整线程</button>
   `;
 }
@@ -2421,71 +2715,6 @@ function saveWorkspaceContextCard(itemId) {
     source: "context-card",
   });
   saveWorkspaceDemoState();
-  render();
-}
-
-function renderWorkspaceFloatingPanel(items) {
-  const foregroundItem = items.find((item) => item.isForeground);
-  const selectedTarget = items.some((item) => item.id === workspaceDemo.foregroundId) ? workspaceDemo.foregroundId : foregroundItem?.id || "inbox";
-  if (!workspaceDemo.floatingOpen) {
-    return `
-      <button class="workspace-floating-button" type="button" data-action="workspace-toggle-float" aria-label="打开工作台记录浮窗">
-        <span>#</span>
-        <strong>记录</strong>
-      </button>
-    `;
-  }
-  return `
-    <aside class="workspace-floating-panel" aria-label="工作台记录浮窗">
-      <header>
-        <strong>快速记录</strong>
-        <button class="icon-button" type="button" data-action="workspace-toggle-float" aria-label="收起工作台记录浮窗">×</button>
-      </header>
-      <label>
-        当前归属
-        <select id="workspaceFloatTarget">
-          ${items.map((item) => `<option value="${escapeHtml(item.id)}" ${selectedTarget === item.id ? "selected" : ""}>${escapeHtml(item.title)}</option>`).join("")}
-          <option value="inbox" ${selectedTarget === "inbox" ? "selected" : ""}>先放入 Inbox</option>
-        </select>
-      </label>
-      <label>
-        记录类型
-        <select id="workspaceFloatType">
-          ${Object.entries(workspaceNoteTypeLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
-        </select>
-      </label>
-      <label>
-        内容
-        <textarea id="workspaceFloatContent" rows="5" placeholder="写下断点、卡点、资料或下一步"></textarea>
-      </label>
-      <button class="primary-button" type="button" data-action="workspace-save-note">保存记录</button>
-    </aside>
-  `;
-}
-
-function saveWorkspaceFloatingNote() {
-  const targetId = document.querySelector("#workspaceFloatTarget")?.value || "inbox";
-  const type = document.querySelector("#workspaceFloatType")?.value || "idea";
-  const content = document.querySelector("#workspaceFloatContent")?.value.trim() || "";
-  if (!content) {
-    showToast("先写一点内容。");
-    return;
-  }
-  workspaceDemo.records.unshift({
-    id: createId("workspace_record"),
-    targetId,
-    type,
-    content,
-    createdAt: formatDateTime(nowIso()),
-    isSystem: false,
-    hasLink: /https?:\/\//i.test(content),
-    hasImage: false,
-    tags: unique((content.match(/#[\u4e00-\u9fa5\w-]+/g) || []).map((tag) => tag.slice(1))),
-  });
-  workspaceDemo.foregroundId = targetId;
-  workspaceDemo.floatingOpen = false;
-  saveWorkspaceDemoState();
-  showToast(targetId === "inbox" ? "已保存到 Demo Inbox。" : "已保存到当前推进项。");
   render();
 }
 
@@ -4428,18 +4657,10 @@ async function saveTaskNote(taskId) {
     showToast("先写一点内容或添加图片。");
     return;
   }
-  let images = draftImages;
-  let imageUploadFallback = false;
-  if (cloudReady && draftImages.length) {
-    showToast("正在上传图片...");
-    try {
-      images = await uploadTaskNoteImages(taskId, draftImages);
-    } catch (error) {
-      console.warn("Task note images could not be uploaded", error);
-      imageUploadFallback = true;
-      images = draftImages.map((image) => ({ ...image, uploadPending: true }));
-    }
-  }
+  // New images remain inline for submission-v1. Existing Storage paths are still
+  // readable for backwards compatibility; a later migration can move all inline
+  // images to Supabase Storage without deleting legacy data.
+  const images = draftImages;
   const tags = unique([
     ...extractTags(content),
     ...tagInput
@@ -4466,13 +4687,13 @@ async function saveTaskNote(taskId) {
     taskNoteDraftImages[taskId] = draftImages;
     return;
   }
-  showToast(imageUploadFallback ? "记录已保存，图片先保存在记录里。" : cloudReady ? "记录已保存，正在同步。" : "记录已保存。");
+  showToast(cloudReady ? "记录已保存，正在同步。" : "记录已保存。");
   render();
 }
 
 async function addTaskNoteImages(taskId, files) {
   const existing = taskNoteDraftImages[taskId] || [];
-  const available = Math.max(0, 4 - existing.length);
+  const available = Math.max(0, MAX_IMAGES_PER_NOTE - existing.length);
   if (!available) {
     showToast("一条记录最多添加 4 张图片。");
     return 0;
@@ -4536,9 +4757,9 @@ async function handleRichEditorPaste(event) {
 
 async function pasteInlineImagesIntoNoteComposer(editor, imageFiles) {
   const existingCount = editor.querySelectorAll(".rich-inline-image").length;
-  const available = Math.max(0, 8 - existingCount);
+  const available = Math.max(0, MAX_IMAGES_PER_NOTE - existingCount);
   if (!available) {
-    showToast("一条记录最多粘贴 8 张图片。");
+    showToast(`一条记录最多粘贴 ${MAX_IMAGES_PER_NOTE} 张图片。`);
     return 0;
   }
   const selected = imageFiles.filter((file) => file.type?.startsWith("image/")).slice(0, available);
@@ -4596,14 +4817,30 @@ function compressImageFile(file) {
       const image = new Image();
       image.onerror = reject;
       image.onload = () => {
-        const maxSide = 1200;
-        const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(image.width * scale));
-        canvas.height = Math.max(1, Math.round(image.height * scale));
-        const context = canvas.getContext("2d");
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
+        const attempts = [
+          { maxSide: 1200, quality: 0.72 },
+          { maxSide: 1000, quality: 0.64 },
+          { maxSide: 820, quality: 0.58 },
+          { maxSide: 680, quality: 0.5 },
+          { maxSide: 540, quality: 0.44 },
+        ];
+        for (const attempt of attempts) {
+          const scale = Math.min(1, attempt.maxSide / Math.max(image.width, image.height));
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", attempt.quality);
+          const encodedLength = dataUrl.split(",")[1]?.length || 0;
+          const estimatedBytes = Math.ceil((encodedLength * 3) / 4);
+          if (estimatedBytes <= MAX_IMAGE_BYTES) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        reject(new Error("Compressed image is larger than 300KB"));
       };
       image.src = reader.result;
     };
@@ -4901,6 +5138,15 @@ function handleContextMenu(event) {
 async function handleAction(action, trigger) {
   const id = trigger.dataset.id;
   if (action === "go-back") goBack();
+  if (action === "continue-as-guest") enterGuestMode("你正在使用访客模式，数据只保存在当前浏览器。");
+  if (action === "show-auth") showSignedOutGate("登录后可在不同设备同步；访客数据仍保留在当前浏览器。", "info");
+  if (action === "retry-sync") {
+    if (cloudUser) await retryPendingSave();
+    else showToast(isGuestMode ? "访客数据已保存在当前浏览器。" : "请先登录后再同步。");
+  }
+  if (action === "export-backup") exportBackup();
+  if (action === "import-backup") requestBackupImport();
+  if (action === "confirm-import-backup") confirmBackupImport();
   if (action === "navigate-route") navigate(trigger.dataset.value || "home");
   if (action === "fill-sample") {
     state.draft = sampleInput;
@@ -4946,17 +5192,6 @@ async function handleAction(action, trigger) {
   }
   if (action === "workspace-close-task") {
     workspaceDemo.selectedTaskId = "";
-    saveWorkspaceDemoState();
-    render();
-  }
-  if (action === "workspace-toggle-float" || action === "workspace-open-float") {
-    workspaceDemo.floatingOpen = action === "workspace-open-float" ? true : !workspaceDemo.floatingOpen;
-    saveWorkspaceDemoState();
-    render();
-  }
-  if (action === "workspace-open-float-for") {
-    workspaceDemo.foregroundId = id || "inbox";
-    workspaceDemo.floatingOpen = true;
     saveWorkspaceDemoState();
     render();
   }
@@ -5025,7 +5260,6 @@ async function handleAction(action, trigger) {
     saveWorkspaceDemoState();
     render();
   }
-  if (action === "workspace-save-note") saveWorkspaceFloatingNote();
   if (action === "workspace-demo-noop") showToast("这个操作稍后接入正式数据。");
   if (action === "add-project") openAddProjectForm();
   if (action === "open-project") openProject(id);
@@ -5202,6 +5436,11 @@ async function handleAction(action, trigger) {
 }
 
 async function handleChange(event) {
+  if (event.target.id === "backupFileInput") {
+    await prepareBackupImport(event.target.files?.[0]);
+    event.target.value = "";
+    return;
+  }
   if (event.target.id === "taskNoteImages") {
     const taskId = event.target.dataset.taskId;
     await addTaskNoteImages(taskId, event.target.files || []);
@@ -5354,12 +5593,22 @@ els.authForm?.addEventListener("submit", (event) => {
 });
 window.addEventListener("hashchange", render);
 window.addEventListener("focus", refreshCloudState);
+window.addEventListener("online", retryPendingSave);
+window.addEventListener("offline", () => {
+  if (cloudUser) setSyncStatus("已保存到本地，等待同步", "error");
+});
+window.addEventListener("pagehide", () => {
+  if (cloudUser && window.FlowTreeStorage.hasPendingSave(cloudUser.id)) flushPendingSave();
+});
 window.addEventListener("scroll", closeTaskContextMenu, true);
 window.addEventListener("resize", closeTaskContextMenu);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshCloudState();
 });
 
-if (!location.hash) location.hash = "#/home";
+if (!location.hash) location.hash = "#/doing";
+configureStateStorage();
+loadAppVersion();
+removeLegacyServiceWorkers();
 initializeCloud();
 ensureTimerInterval();
