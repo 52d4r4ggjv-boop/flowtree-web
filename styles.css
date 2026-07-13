@@ -232,11 +232,43 @@ h3 {
   white-space: nowrap;
 }
 
+.guest-notice {
+  position: sticky;
+  top: var(--header-height, 72px);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 18px;
+  border-bottom: 1px solid rgba(172, 126, 39, 0.2);
+  background: #fff7dc;
+  color: #785a1a;
+  font-size: 0.76rem;
+}
+
+.guest-notice.hidden {
+  display: none;
+}
+
+.auth-gate.auth-loading .auth-form {
+  display: none;
+}
+
 .sync-status {
+  min-height: 30px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
   color: var(--muted);
   font-size: 0.7rem;
   font-weight: 750;
   white-space: nowrap;
+}
+
+.sync-status:hover {
+  background: var(--surface-muted);
 }
 
 .sync-status[data-tone="success"] {

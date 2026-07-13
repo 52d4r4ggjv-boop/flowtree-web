@@ -26,7 +26,7 @@
 
       <div class="header-actions">
         <span class="app-version" id="appVersion" title="当前部署版本">FlowTree v1</span>
-        <span class="sync-status" id="syncStatus" aria-live="polite">仅本机</span>
+        <button class="sync-status" id="syncStatus" type="button" data-action="retry-sync" aria-live="polite" title="同步失败时点击重试">仅本机</button>
         <button class="account-button hidden" id="accountButton" type="button" data-action="sign-out" title="退出登录">
           <span class="account-avatar" id="accountAvatar" aria-hidden="true">U</span>
           <span id="accountLabel">账户</span>
@@ -38,6 +38,11 @@
         <button class="icon-button" type="button" data-action="reset-demo" title="重置示例数据" aria-label="重置示例数据">↺</button>
       </div>
     </header>
+
+    <div class="guest-notice hidden" id="guestNotice" role="status">
+      <span>访客模式：数据只保存在当前浏览器。</span>
+      <button class="text-button" type="button" data-action="show-auth">登录并启用云端同步</button>
+    </div>
 
     <input class="hidden" id="backupFileInput" type="file" accept="application/json,.json" />
 
@@ -92,7 +97,7 @@
     <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
     <div class="context-menu hidden" id="taskContextMenu" role="menu"></div>
 
-    <div class="auth-gate hidden" id="authGate">
+    <div class="auth-gate auth-loading" id="authGate">
       <section class="auth-panel" aria-labelledby="authTitle">
         <a class="brand auth-brand" href="#/home" aria-label="FlowTree">
           <span class="brand-mark" aria-hidden="true">F</span>
@@ -103,8 +108,8 @@
         </a>
         <div>
           <p class="eyebrow">Cloud workspace</p>
-          <h1 id="authTitle">登录后继续</h1>
-          <p class="auth-copy" id="authCopy">你的任务、记录和时间计划会加密传输，并只对当前账户开放。登录状态会自动保留。</p>
+          <h1 id="authTitle">正在恢复登录状态</h1>
+          <p class="auth-copy" id="authCopy">正在安全检查本机保存的登录状态，不会初始化或覆盖用户数据。</p>
         </div>
         <form class="auth-form" id="authForm">
           <label id="authEmailField">
@@ -120,11 +125,12 @@
               </button>
             </span>
           </label>
-          <p class="auth-message" id="authMessage" aria-live="polite"></p>
+          <p class="auth-message" id="authMessage" aria-live="polite">正在检查登录状态...</p>
           <button class="primary-button" id="authSubmitButton" type="submit">登录</button>
           <div class="auth-secondary-actions" id="authSecondaryActions">
             <button class="secondary-button" type="button" data-action="sign-up">创建账户（使用上方密码）</button>
             <button class="text-button" type="button" data-action="request-password-reset">设置/重置密码</button>
+            <button class="text-button" type="button" data-action="continue-as-guest">先以访客模式使用</button>
           </div>
         </form>
       </section>
@@ -133,6 +139,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="cloud-config.js"></script>
     <script src="cloud.js"></script>
+    <script src="state-storage.js?v=__FLOWTREE_VERSION__"></script>
     <script src="app.js?v=__FLOWTREE_VERSION__"></script>
   </body>
 </html>
