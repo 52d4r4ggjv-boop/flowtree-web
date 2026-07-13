@@ -1,12 +1,12 @@
 const STORAGE_KEY_V2 = "flowtree_state_v2";
 const STORAGE_KEY_V1 = "flowtree_state_v1";
 const WORKSPACE_DEMO_KEY = "flowtree_workspace_demo_v0";
-const BACKUP_SCHEMA_VERSION = 1;
+const BACKUP_SCHEMA_VERSION = 2;
 const IMPORT_ROLLBACK_KEY = "flowtree_import_rollback_v1";
 const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 const MAX_IMAGE_BYTES = 300 * 1024;
 const MAX_IMAGES_PER_NOTE = 4;
 const MAX_STATE_BYTES = 4 * 1024 * 1024;
@@ -19,13 +19,6 @@ const urgencyLabels = {
   this_week: "本周",
   this_month: "本月",
   no_deadline: "无截止",
-  unknown: "待判断",
-};
-
-const valueLabels = {
-  high: "高价值",
-  medium: "中价值",
-  low: "低价值",
   unknown: "待判断",
 };
 
@@ -617,15 +610,24 @@ function normalizeV2(saved) {
       .map(([id, task]) => [
         id,
         {
-          ...task,
           id: task.id || id,
           title: String(task.title || "未命名任务"),
+          type: "task",
+          projectId: task.projectId || "",
+          parentId: task.parentId || null,
           childIds: Array.isArray(task.childIds) ? task.childIds : [],
-          valueTags: Array.isArray(task.valueTags) ? task.valueTags : [],
+          status: task.status || "not_started",
+          urgency: task.urgency || "unknown",
+          nextAction: task.nextAction || task.nextPossibleAction || "",
+          source: task.source || "manual",
+          rawInput: task.rawInput || "",
           plannedDate: task.plannedDate || "",
           plannedTime: task.plannedTime || "",
           deadlineDate: task.deadlineDate || "",
           deadlineTime: task.deadlineTime || "",
+          createdAt: task.createdAt || nowIso(),
+          updatedAt: task.updatedAt || task.createdAt || nowIso(),
+          completedAt: task.status === "completed" ? task.completedAt || task.updatedAt || nowIso() : null,
         },
       ])
   );
@@ -662,7 +664,7 @@ function normalizeV2(saved) {
     projects,
     tasks,
     histories: Array.isArray(saved.histories) ? saved.histories : [],
-    pendingAIItems: Array.isArray(saved.pendingAIItems) ? saved.pendingAIItems : [],
+    pendingAIItems: Array.isArray(saved.pendingAIItems) ? saved.pendingAIItems.map(normalizePendingItem) : [],
     dailyBoard: {
       date: dailyDate,
       todayTaskIds,
@@ -748,7 +750,6 @@ function migrateV1(old) {
     task.status = task.status === "completed" || Number(task.progress) >= 100 ? "completed" : task.status || "not_started";
     task.completedAt = task.status === "completed" ? task.completedAt || task.updatedAt || nowIso() : null;
     task.nextAction = task.nextPossibleAction || task.nextAction || "";
-    task.valueTags = task.valueTags || [];
     task.childIds = task.childIds || [];
     delete task.progress;
     delete task.userPinned;
@@ -801,7 +802,7 @@ function createInitialState() {
     makeProject("project_couple_app", "情侣 App", "产品想法与原型验证", createdAt),
   ];
 
-  const add = (projectId, id, title, parentId, childIds, status, urgency, valueLevel, valueTags, nextAction = "") => {
+  const add = (projectId, id, title, parentId, childIds, status, urgency, nextAction = "") => {
     tasks[id] = makeTask({
       id,
       title,
@@ -810,8 +811,6 @@ function createInitialState() {
       childIds,
       status,
       urgency,
-      valueLevel,
-      valueTags,
       nextAction,
       source: "sample",
       createdAt,
@@ -819,25 +818,25 @@ function createInitialState() {
     if (!parentId) getProjectFrom(projects, projectId).topLevelTaskIds.push(id);
   };
 
-  add("project_thesis", "task_thesis_topic", "明确毕业论文选题", null, ["task_thesis_direction", "task_thesis_compare", "task_thesis_tutor"], "in_progress", "this_week", "high", ["高长期价值", "研究方向相关"], "列出 3 个候选选题方向");
-  add("project_thesis", "task_thesis_direction", "收集三个候选方向", "task_thesis_topic", ["task_thesis_sources"], "in_progress", "this_week", "medium", ["资料整理"]);
-  add("project_thesis", "task_thesis_sources", "整理候选方向资料来源", "task_thesis_direction", [], "not_started", "this_week", "medium", ["资料整理"]);
-  add("project_thesis", "task_thesis_compare", "对比研究价值与可行性", "task_thesis_topic", [], "not_started", "this_week", "high", ["决策价值"]);
-  add("project_thesis", "task_thesis_tutor", "和导师沟通", "task_thesis_topic", [], "not_started", "this_month", "high", ["外部反馈"]);
-  add("project_thesis", "task_thesis_lit", "文献综述", null, [], "not_started", "this_month", "medium", ["研究积累"]);
+  add("project_thesis", "task_thesis_topic", "明确毕业论文选题", null, ["task_thesis_direction", "task_thesis_compare", "task_thesis_tutor"], "in_progress", "this_week", "列出 3 个候选选题方向");
+  add("project_thesis", "task_thesis_direction", "收集三个候选方向", "task_thesis_topic", ["task_thesis_sources"], "in_progress", "this_week");
+  add("project_thesis", "task_thesis_sources", "整理候选方向资料来源", "task_thesis_direction", [], "not_started", "this_week");
+  add("project_thesis", "task_thesis_compare", "对比研究方向与可行性", "task_thesis_topic", [], "not_started", "this_week");
+  add("project_thesis", "task_thesis_tutor", "和导师沟通", "task_thesis_topic", [], "not_started", "this_month");
+  add("project_thesis", "task_thesis_lit", "文献综述", null, [], "not_started", "this_month");
 
-  add("project_yuanfudao", "task_yuanfudao_review", "复盘当前项目", null, ["task_yuanfudao_background", "task_yuanfudao_problem", "task_yuanfudao_metrics", "task_yuanfudao_reflection"], "stuck", "this_week", "high", ["高求职价值", "项目沉淀"], "整理数据指标和反思");
-  add("project_yuanfudao", "task_yuanfudao_background", "写项目背景", "task_yuanfudao_review", [], "completed", "this_week", "medium", ["表达框架"]);
-  add("project_yuanfudao", "task_yuanfudao_problem", "梳理用户问题", "task_yuanfudao_review", [], "in_progress", "this_week", "high", ["用户理解"]);
-  add("project_yuanfudao", "task_yuanfudao_metrics", "补充数据指标", "task_yuanfudao_review", [], "not_started", "this_week", "high", ["量化结果"]);
-  add("project_yuanfudao", "task_yuanfudao_reflection", "写反思总结", "task_yuanfudao_review", [], "stuck", "this_week", "medium", ["复盘深度"]);
+  add("project_yuanfudao", "task_yuanfudao_review", "复盘当前项目", null, ["task_yuanfudao_background", "task_yuanfudao_problem", "task_yuanfudao_metrics", "task_yuanfudao_reflection"], "stuck", "this_week", "整理数据指标和反思");
+  add("project_yuanfudao", "task_yuanfudao_background", "写项目背景", "task_yuanfudao_review", [], "completed", "this_week");
+  add("project_yuanfudao", "task_yuanfudao_problem", "梳理用户问题", "task_yuanfudao_review", [], "in_progress", "this_week");
+  add("project_yuanfudao", "task_yuanfudao_metrics", "补充数据指标", "task_yuanfudao_review", [], "not_started", "this_week");
+  add("project_yuanfudao", "task_yuanfudao_reflection", "写反思总结", "task_yuanfudao_review", [], "stuck", "this_week");
 
-  add("project_job", "task_resume", "更新产品经理简历", null, ["task_resume_yuanfudao", "task_resume_move"], "in_progress", "today", "high", ["高求职价值"], "补充一个项目经历段落");
-  add("project_job", "task_resume_yuanfudao", "补充猿辅导项目经历", "task_resume", [], "not_started", "today", "high", ["今天想做"]);
-  add("project_job", "task_resume_move", "优化搬家项目表述", "task_resume", [], "not_started", "this_week", "medium", ["表达优化"]);
-  add("project_job", "task_portfolio", "准备作品集案例", null, [], "not_started", "this_month", "high", ["作品集"]);
+  add("project_job", "task_resume", "更新产品经理简历", null, ["task_resume_yuanfudao", "task_resume_move"], "in_progress", "today", "补充一个项目经历段落");
+  add("project_job", "task_resume_yuanfudao", "补充猿辅导项目经历", "task_resume", [], "not_started", "today");
+  add("project_job", "task_resume_move", "优化搬家项目表述", "task_resume", [], "not_started", "this_week");
+  add("project_job", "task_portfolio", "准备作品集案例", null, [], "not_started", "this_month");
 
-  add("project_couple_app", "task_couple_concept", "明确一个核心使用场景", null, [], "not_started", "no_deadline", "medium", ["探索价值"]);
+  add("project_couple_app", "task_couple_concept", "明确一个核心使用场景", null, [], "not_started", "no_deadline");
 
   setProjectInitialCurrentTasks(projects, "project_thesis", ["task_thesis_direction"]);
   setProjectInitialCurrentTasks(projects, "project_yuanfudao", ["task_yuanfudao_metrics"]);
@@ -910,9 +909,6 @@ function makeTask({
   childIds = [],
   status = "not_started",
   urgency = "unknown",
-  valueLevel = "unknown",
-  valueTags = [],
-  valueReason = "",
   nextAction = "",
   source = "manual",
   rawInput = "",
@@ -931,9 +927,6 @@ function makeTask({
     childIds,
     status,
     urgency,
-    valueLevel,
-    valueTags,
-    valueReason,
     nextAction,
     source,
     rawInput,
@@ -977,9 +970,6 @@ function normalizePendingItem(item) {
     matchedTaskId: item.matchedTaskId || "",
     suggestedProjectName: item.suggestedProjectName || "",
     urgency: item.urgency || "unknown",
-    valueLevel: item.valueLevel || "unknown",
-    valueTags: item.valueTags || [],
-    valueReason: item.valueReason || "",
     shouldAddToToday: Boolean(item.shouldAddToToday),
     nextAction: item.nextAction || item.nextPossibleAction || "",
     rawEvidence: item.rawEvidence || "",
@@ -2071,13 +2061,12 @@ function renderPendingTask(item) {
         <div>
           <div class="tag-row">
             <span class="tag">任务</span>
-            ${item.valueTags.slice(0, 2).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
           </div>
           <h2>${escapeHtml(item.title)}</h2>
         </div>
         <button class="danger-button" type="button" data-action="delete-pending" data-id="${item.id}">删除</button>
       </div>
-      <div class="evidence">${escapeHtml(item.valueReason || "等待你的判断")}<br>原始内容：${escapeHtml(item.rawEvidence)}</div>
+      <div class="evidence">原始内容：${escapeHtml(item.rawEvidence)}</div>
       <div class="field-grid">
         <div class="field">
           <label>总任务看板</label>
@@ -2097,10 +2086,6 @@ function renderPendingTask(item) {
         <div class="field">
           <label>紧急程度</label>
           <select data-pending-field="urgency" data-id="${item.id}">${renderOptions(urgencyLabels, item.urgency)}</select>
-        </div>
-        <div class="field">
-          <label>价值</label>
-          <select data-pending-field="valueLevel" data-id="${item.id}">${renderOptions(valueLabels, item.valueLevel)}</select>
         </div>
         <div class="field">
           <label>加入今日</label>
@@ -2197,7 +2182,6 @@ function renderDoingCard(task) {
       <span class="tag-row">
         <span class="tag ${task.status}">${statusLabels[task.status]}</span>
         ${renderTaskTimeTags(task)}
-        ${task.valueTags.slice(0, 2).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
       </span>
       ${
         task.status === "stuck" && latestStuck
@@ -3072,7 +3056,6 @@ function renderDailyTask(task, completed) {
         </span>
         <span class="tag-row">
           <span class="tag">${escapeHtml(project?.name || "未归类")}</span>
-          <span class="tag ${task.valueLevel}">${valueLabels[task.valueLevel]}</span>
           <span class="tag ${task.status}">${statusLabels[task.status]}</span>
           ${task.deadlineDate ? renderTaskTimeTags({ ...task, plannedDate: "", plannedTime: "" }) : ""}
           ${task.source === "temporary" ? `<span class="tag">临时加入</span>` : ""}
@@ -3170,7 +3153,7 @@ function renderTaskBoard(route) {
                 <div class="empty-state">
                   <div>
                     <h2>从第一个任务开始</h2>
-                    <p>只需要一个名称，之后再补充价值和下一步。</p>
+                    <p>只需要一个名称，之后再补充时间和下一步。</p>
                     <button class="primary-button" type="button" data-action="add-task" data-project-id="${project.id}">添加第一个任务</button>
                   </div>
                 </div>
@@ -3236,10 +3219,8 @@ function renderSelectedTask(project, task) {
         <h1>${escapeHtml(task.title)}</h1>
         <div class="task-heading-meta">
           <span class="tag ${task.status}">${statusLabels[task.status]}</span>
-          <span class="tag ${task.valueLevel}">${valueLabels[task.valueLevel]}</span>
           <span class="tag ${task.urgency}">${urgencyLabels[task.urgency]}</span>
           ${renderTaskTimeTags(task)}
-          ${task.valueTags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("")}
         </div>
       </div>
       <div class="page-actions">
@@ -3475,7 +3456,6 @@ function normalizeAIResultItem(item) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return null;
   const allowedTypes = new Set(["task", "subtask", "note", "idea", "emotion", "reference", "decision"]);
   const allowedUrgencies = new Set(["today", "tomorrow", "this_week", "this_month", "no_deadline", "unknown"]);
-  const allowedValues = new Set(["high", "medium", "low", "unknown"]);
   const type = allowedTypes.has(item.type) ? item.type : "note";
   let matchedProjectId = state.projects.some((project) => project.id === item.matchedProjectId) ? item.matchedProjectId : "";
   const matchedTask = getTask(item.matchedTaskId);
@@ -3483,7 +3463,6 @@ function normalizeAIResultItem(item) {
   if (matchedTaskId && !matchedProjectId) matchedProjectId = matchedTask.projectId;
   const rawEvidence = cleanAIText(item.rawEvidence, "", 1000);
   const title = cleanAIText(item.title, type === "task" || type === "subtask" ? "待确认任务" : "待确认内容", 160);
-  const valueTags = Array.isArray(item.valueTags) ? item.valueTags.map((tag) => cleanAIText(tag, "", 30)).filter(Boolean).slice(0, 6) : [];
   const noteTags = Array.isArray(item.noteTags) ? item.noteTags.map((tag) => cleanAIText(tag, "", 30)).filter(Boolean).slice(0, 6) : [];
 
   return normalizePendingItem({
@@ -3495,9 +3474,6 @@ function normalizeAIResultItem(item) {
     matchedTaskId,
     suggestedProjectName: cleanAIText(item.suggestedProjectName, "", 80),
     urgency: allowedUrgencies.has(item.urgency) ? item.urgency : "unknown",
-    valueLevel: allowedValues.has(item.valueLevel) ? item.valueLevel : "unknown",
-    valueTags,
-    valueReason: cleanAIText(item.valueReason, "", 500),
     shouldAddToToday: Boolean(item.shouldAddToToday),
     nextAction: cleanAIText(item.nextAction, "", 300),
     rawEvidence,
@@ -3587,9 +3563,6 @@ function createTask({
   projectId,
   parentId = null,
   urgency = "unknown",
-  valueLevel = "unknown",
-  valueTags = [],
-  valueReason = "",
   nextAction = "",
   source = "manual",
   rawInput = "",
@@ -3603,9 +3576,6 @@ function createTask({
     projectId,
     parentId,
     urgency,
-    valueLevel,
-    valueTags,
-    valueReason,
     nextAction,
     source,
     rawInput,
@@ -3686,9 +3656,6 @@ function confirmPendingTask(itemId) {
     projectId: project.id,
     parentId: parent?.projectId === project.id ? parent.id : null,
     urgency: item.urgency,
-    valueLevel: item.valueLevel,
-    valueTags: item.valueTags,
-    valueReason: item.valueReason,
     nextAction: item.nextAction,
     source: "ai",
     rawInput: item.rawEvidence,
@@ -4142,14 +4109,9 @@ function openTaskSettingsForm(taskId) {
       <section class="settings-section">
         <div>
           <p class="eyebrow">Priority</p>
-          <h3>价值与紧急程度</h3>
+          <h3>紧急程度</h3>
         </div>
-      <div class="field-grid">
-        <div class="field"><label>价值</label><select name="valueLevel">${renderOptions(valueLabels, task.valueLevel)}</select></div>
         <div class="field"><label>紧急程度</label><select name="urgency">${renderOptions(urgencyLabels, task.urgency)}</select></div>
-      </div>
-      <div class="field"><label>价值标签，用空格分隔</label><input name="valueTags" value="${escapeHtml(task.valueTags.join(" "))}" /></div>
-      <div class="field"><label>AI 判断理由</label><textarea name="valueReason" rows="3">${escapeHtml(task.valueReason)}</textarea></div>
       </section>
     `,
   });
@@ -4365,10 +4327,7 @@ function handleFormSubmit(event) {
     if (!validateSchedule(schedule)) return;
     const titleChanged = title !== task.title;
     task.title = title;
-    task.valueLevel = data.get("valueLevel");
     task.urgency = data.get("urgency");
-    task.valueTags = String(data.get("valueTags") || "").split(/\s+/).filter(Boolean);
-    task.valueReason = String(data.get("valueReason") || "").trim();
     Object.assign(task, schedule);
     syncTaskWithPlannedDate(task);
     task.updatedAt = nowIso();

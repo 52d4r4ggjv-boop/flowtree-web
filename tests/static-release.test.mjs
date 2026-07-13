@@ -73,6 +73,18 @@ test("state schema, storage API, and RLS migration are present", async () => {
   assert.match(storage, /flowtree_guest_state_v3/);
   assert.match(app, /function createEmptyGuestState\(\)/);
   assert.match(app, /const initial = createEmptyGuestState\(\)/);
+  assert.match(app, /const CURRENT_SCHEMA_VERSION = 2/);
+});
+
+test("task value scoring is removed from state, UI, and AI", async () => {
+  const [app, edgeFunction] = await Promise.all([
+    read("app.js"),
+    read("supabase/functions/flowtree-ai/index.ts"),
+  ]);
+  const removedFields = /valueLevel|valueTags|valueReason|valueLabels/;
+  assert.doesNotMatch(app, removedFields);
+  assert.doesNotMatch(edgeFunction, removedFields);
+  assert.doesNotMatch(app, /价值/);
 });
 
 test("DeepSeek is called only through an authenticated Edge Function", async () => {
