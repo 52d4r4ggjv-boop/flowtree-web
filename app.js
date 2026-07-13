@@ -256,6 +256,7 @@ let authFallbackTimer = null;
 let explicitSignOutRequested = false;
 let authState = "loading";
 let isGuestMode = false;
+let aiRequestInFlight = false;
 let state = createDefaultState();
 let activeForm = null;
 let toastTimer = null;
@@ -1950,11 +1951,17 @@ function renderHome() {
         <label for="thoughtInput">随便说，或者直接写下来</label>
         <textarea id="thoughtInput" placeholder="例如：我今天要补简历，论文也得定题，猿辅导项目复盘这周要推进。">${escapeHtml(state.draft)}</textarea>
         <div class="inline-row">
-          <div class="capture-status" id="captureStatus">${cloudReady ? "草稿会自动同步到你的账户。" : "草稿会自动保存在当前浏览器。"}</div>
+          <div class="capture-status" id="captureStatus">${
+            cloudReady
+              ? "AI 整理会安全调用 DeepSeek，结果确认后才会进入任务树。"
+              : "草稿会自动保存在当前浏览器；登录后可使用 AI 整理。"
+          }</div>
           <div class="page-actions">
             <button class="icon-button" type="button" data-action="voice-input" title="语音输入" aria-label="语音输入">◉</button>
             <button class="secondary-button" type="button" data-action="fill-sample">填入示例</button>
-            <button class="primary-button" type="button" data-action="extract-ai">AI 整理</button>
+            <button class="primary-button" id="extractAIButton" type="button" data-action="extract-ai" ${aiRequestInFlight ? "disabled" : ""}>${
+              aiRequestInFlight ? "正在整理…" : "AI 整理"
+            }</button>
           </div>
         </div>
       </section>
@@ -3439,122 +3446,124 @@ function sortDailyTasks(taskIds) {
     });
 }
 
-function extractTasks(inputText) {
-  const text = inputText.trim();
-  const items = [];
-  const addTask = (data) => items.push(normalizePendingItem({ id: createId("pending"), type: "task", createdAt: nowIso(), ...data }));
-  const addOther = (type, title, content, tags) =>
-    items.push(
-      normalizePendingItem({
-        id: createId("pending"),
-        type,
-        title,
-        content,
-        rawEvidence: content,
-        noteTags: tags,
-        createdAt: nowIso(),
-      })
-    );
+function buildAIContext() {
+  return {
+    today: TODAY,
+    projects: state.projects.slice(0, 40).map((project) => ({
+      id: project.id,
+      name: project.name,
+      description: project.description || "",
+      tasks: Object.values(state.tasks)
+        .filter((task) => task.projectId === project.id && task.status !== "completed")
+        .slice(0, 80)
+        .map((task) => ({
+          id: task.id,
+          title: task.title,
+          parentId: task.parentId || "",
+          status: task.status,
+        })),
+    })),
+  };
+}
 
-  if (/论文|选题|导师|文献|开题/.test(text)) {
-    addTask({
-      title: "明确毕业论文选题",
-      suggestedProjectName: "毕业论文",
-      matchedProjectId: findProjectId(["毕业论文"]),
-      urgency: "this_week",
-      valueLevel: "high",
-      valueTags: ["高长期价值", "研究方向相关"],
-      valueReason: "输入中提到论文或选题，是长期主线任务。",
-      shouldAddToToday: /今天|今晚/.test(text),
-      nextAction: "列出 3 个候选选题方向",
-      rawEvidence: findEvidence(text, ["论文", "选题", "导师", "文献"]) || text,
-    });
+function cleanAIText(value, fallback = "", maxLength = 500) {
+  if (typeof value !== "string") return fallback;
+  return value.trim().slice(0, maxLength) || fallback;
+}
+
+function normalizeAIResultItem(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+  const allowedTypes = new Set(["task", "subtask", "note", "idea", "emotion", "reference", "decision"]);
+  const allowedUrgencies = new Set(["today", "tomorrow", "this_week", "this_month", "no_deadline", "unknown"]);
+  const allowedValues = new Set(["high", "medium", "low", "unknown"]);
+  const type = allowedTypes.has(item.type) ? item.type : "note";
+  let matchedProjectId = state.projects.some((project) => project.id === item.matchedProjectId) ? item.matchedProjectId : "";
+  const matchedTask = getTask(item.matchedTaskId);
+  const matchedTaskId = matchedTask && (!matchedProjectId || matchedTask.projectId === matchedProjectId) ? matchedTask.id : "";
+  if (matchedTaskId && !matchedProjectId) matchedProjectId = matchedTask.projectId;
+  const rawEvidence = cleanAIText(item.rawEvidence, "", 1000);
+  const title = cleanAIText(item.title, type === "task" || type === "subtask" ? "待确认任务" : "待确认内容", 160);
+  const valueTags = Array.isArray(item.valueTags) ? item.valueTags.map((tag) => cleanAIText(tag, "", 30)).filter(Boolean).slice(0, 6) : [];
+  const noteTags = Array.isArray(item.noteTags) ? item.noteTags.map((tag) => cleanAIText(tag, "", 30)).filter(Boolean).slice(0, 6) : [];
+
+  return normalizePendingItem({
+    id: createId("pending"),
+    type,
+    title,
+    content: cleanAIText(item.content, rawEvidence, 2000),
+    matchedProjectId,
+    matchedTaskId,
+    suggestedProjectName: cleanAIText(item.suggestedProjectName, "", 80),
+    urgency: allowedUrgencies.has(item.urgency) ? item.urgency : "unknown",
+    valueLevel: allowedValues.has(item.valueLevel) ? item.valueLevel : "unknown",
+    valueTags,
+    valueReason: cleanAIText(item.valueReason, "", 500),
+    shouldAddToToday: Boolean(item.shouldAddToToday),
+    nextAction: cleanAIText(item.nextAction, "", 300),
+    rawEvidence,
+    noteTags: noteTags.length ? noteTags : [otherTypeLabel(type)],
+    createdAt: nowIso(),
+  });
+}
+
+function getAIErrorMessage(error, data) {
+  const status = Number(error?.context?.status || data?.status || 0);
+  const code = cleanAIText(data?.code, "", 80);
+  if (status === 401 || code === "AUTH_REQUIRED") return "登录状态已失效，请重新登录后再试。";
+  if (status === 429 || code === "RATE_LIMITED") return "AI 请求有点频繁，请稍后再试。";
+  if (code === "AI_NOT_CONFIGURED") return "AI 服务尚未完成密钥配置，请联系管理员。";
+  if (code === "INPUT_TOO_LONG") return "这次输入太长了，请缩短后分几次整理。";
+  if (code === "AI_TIMEOUT") return "AI 响应超时，本次草稿仍已保留，请稍后重试。";
+  if (!navigator.onLine) return "当前网络不可用，本次草稿仍已保留。";
+  return "AI 暂时无法完成整理，本次草稿仍已保留，请稍后重试。";
+}
+
+async function readAIErrorData(error) {
+  if (error?.responseData) return error.responseData;
+  try {
+    return await error?.context?.clone?.().json();
+  } catch {
+    return null;
+  }
+}
+
+function setAIRequestLoading(loading) {
+  aiRequestInFlight = loading;
+  const button = document.querySelector("#extractAIButton");
+  const status = document.querySelector("#captureStatus");
+  if (button) {
+    button.disabled = loading;
+    button.textContent = loading ? "正在整理…" : "AI 整理";
+  }
+  if (status && loading) status.textContent = "DeepSeek 正在理解并拆分这次输入，请稍候…";
+}
+
+async function extractTasksWithAI(inputText) {
+  if (!cloudUser || !cloudClient || !cloudReady) {
+    const error = new Error("Authentication required");
+    error.code = "AUTH_REQUIRED";
+    throw error;
   }
 
-  if (/猿辅导|实习|项目复盘|复盘/.test(text)) {
-    addTask({
-      title: "复盘猿辅导当前项目",
-      suggestedProjectName: "猿辅导实习",
-      matchedProjectId: findProjectId(["猿辅导实习", "实习"]),
-      urgency: "this_week",
-      valueLevel: "high",
-      valueTags: ["高求职价值", "项目沉淀"],
-      valueReason: "输入中提到实习复盘，和后续面试表达相关。",
-      shouldAddToToday: true,
-      nextAction: "整理项目背景、问题、方案、指标和反思",
-      rawEvidence: findEvidence(text, ["猿辅导", "实习", "复盘"]) || text,
-    });
+  const { data, error } = await cloudClient.functions.invoke("flowtree-ai", {
+    body: {
+      text: inputText,
+      context: buildAIContext(),
+    },
+  });
+  if (error || !data?.items) {
+    const requestError = error || new Error("Invalid AI response");
+    requestError.responseData = data;
+    throw requestError;
   }
 
-  if (/秋招|简历|面试|求职|补简历/.test(text)) {
-    addTask({
-      title: "补充秋招简历项目经历",
-      suggestedProjectName: "秋招准备",
-      matchedProjectId: findProjectId(["秋招准备", "求职"]),
-      urgency: "today",
-      valueLevel: "high",
-      valueTags: ["高求职价值", "今天想做"],
-      valueReason: "输入中明确提到简历或求职，是高优先级任务。",
-      shouldAddToToday: true,
-      nextAction: "补充一个项目经历段落",
-      rawEvidence: findEvidence(text, ["秋招", "简历", "面试", "求职"]) || text,
-    });
-  }
-
-  if (/租房|搬家|行李|续租/.test(text)) {
-    addTask({
-      title: "整理租房搬家事项",
-      suggestedProjectName: "生活搬家",
-      matchedProjectId: findProjectId(["生活搬家", "搬家"]),
-      urgency: "this_month",
-      valueLevel: "medium",
-      valueTags: ["生活稳定"],
-      valueReason: "输入中提到生活安排，适合作为独立长期看板。",
-      shouldAddToToday: false,
-      nextAction: "列出联系和购买清单",
-      rawEvidence: findEvidence(text, ["租房", "搬家", "行李"]) || text,
-    });
-  }
-
-  if (/想法|灵感|不想丢|情侣 App|情侣App/.test(text)) {
-    addOther("idea", "保留一个产品想法", findEvidence(text, ["想法", "灵感", "不想丢", "情侣 App", "情侣App"]) || text, ["想法"]);
-  }
-
-  if (/乱|烦|压力|焦虑|崩溃/.test(text)) {
-    addOther("emotion", "记录当前状态", findEvidence(text, ["乱", "烦", "压力", "焦虑", "崩溃"]) || text, ["情绪"]);
-  }
-
-  if (/资料|链接|文章|参考/.test(text)) {
-    addOther("reference", "保存相关资料", findEvidence(text, ["资料", "链接", "文章", "参考"]) || text, ["资料"]);
-  }
-
-  if (/决定|确定|选择/.test(text)) {
-    addOther("decision", "记录一个决定", findEvidence(text, ["决定", "确定", "选择"]) || text, ["决策"]);
-  }
-
+  const items = data.items.map(normalizeAIResultItem).filter(Boolean).slice(0, 12);
   if (!items.length) {
-    addTask({
-      title: text.length > 28 ? `${text.slice(0, 28)}...` : text,
-      suggestedProjectName: "新的总任务看板",
-      matchedProjectId: "",
-      urgency: "unknown",
-      valueLevel: "unknown",
-      valueTags: ["待确认"],
-      valueReason: "没有匹配到现有规则，先作为任务等待确认。",
-      shouldAddToToday: false,
-      rawEvidence: text,
-    });
+    const error = new Error("Empty AI response");
+    error.responseData = data;
+    throw error;
   }
   return items;
-}
-
-function findProjectId(names) {
-  return state.projects.find((project) => names.some((name) => project.name.includes(name) || name.includes(project.name)))?.id || "";
-}
-
-function findEvidence(text, keywords) {
-  const sentences = text.split(/[。！？!?；;]/).map((part) => part.trim()).filter(Boolean);
-  return sentences.find((sentence) => keywords.some((keyword) => sentence.includes(keyword))) || "";
 }
 
 function otherTypeLabel(type) {
@@ -5239,12 +5248,28 @@ async function handleAction(action, trigger) {
       showToast("先写一点内容。");
       return;
     }
-    const items = extractTasks(input);
-    state.pendingAIItems.unshift(...items);
-    state.recentInputs = [{ id: createId("input"), text: input, createdAt: nowIso() }, ...state.recentInputs].slice(0, 5);
-    state.draft = "";
+    if (!cloudUser || !cloudReady) {
+      showToast("登录后才能安全使用真实 AI；访客草稿不会丢失。", "去登录", "show-auth");
+      return;
+    }
+    if (aiRequestInFlight) return;
+    state.draft = input;
     saveState();
-    navigate("pending");
+    setAIRequestLoading(true);
+    try {
+      const items = await extractTasksWithAI(input);
+      state.pendingAIItems.unshift(...items);
+      state.recentInputs = [{ id: createId("input"), text: input, createdAt: nowIso() }, ...state.recentInputs].slice(0, 5);
+      state.draft = "";
+      saveState();
+      navigate("pending");
+    } catch (error) {
+      const data = await readAIErrorData(error);
+      console.warn("FlowTree AI request failed", error);
+      showToast(getAIErrorMessage(error, data));
+    } finally {
+      setAIRequestLoading(false);
+    }
   }
   if (action === "resume-pending") navigate("pending");
   if (action === "leave-pending") navigate("home");

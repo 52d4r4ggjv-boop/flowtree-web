@@ -1,0 +1,6 @@
+project_id = "fvutzkogqyemoxkfvdzd"
+
+[functions.flowtree-ai]
+# The function validates the Supabase access token itself. This keeps preflight
+# requests compatible with browser publishable keys while still rejecting guests.
+verify_jwt = false

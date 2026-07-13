@@ -1,6 +1,6 @@
 # FlowTree 网页应用
 
-这是 FlowTree 任务树洞的可部署静态单页应用。它支持访客模式，也可以接入 Supabase，启用邮箱密码登录、云端保存、跨设备同步和用户数据隔离。
+这是 FlowTree 任务树洞的可部署静态单页应用。它支持访客模式，也可以接入 Supabase，启用邮箱密码登录、云端保存、跨设备同步、用户数据隔离和由 DeepSeek 驱动的 AI 整理。
 
 ## 运行
 
@@ -124,22 +124,23 @@ window.FLOWTREE_CONFIG = {
 
 5. 在 Supabase Authentication 的 URL Configuration 中，把正式网站地址加入 Site URL 和 Redirect URLs。
 6. GitHub 仓库 Settings → Pages 的 Source 选择 GitHub Actions；push `main` 后由 `.github/workflows/pages.yml` 自动部署。
+7. 按 [`docs/AI_INTEGRATION.md`](docs/AI_INTEGRATION.md) 在 Supabase 配置 DeepSeek secret 并部署 `flowtree-ai` Edge Function。AI 功能只对登录用户开放。
 
 完整部署和回滚说明见 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)，统一状态字段见 [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md)。
 
 `service_role` key 拥有绕过 RLS 的权限，禁止写入 `cloud-config.js` 或任何浏览器代码。
 
-## 本轮暂不实现
+## 后续能力
 
 以下能力已进入后续计划，当前数据结构和界面已为其预留扩展位置：
 
-1. 真实 AI 任务提取 API 与语音转写 API。
+1. 语音转写 API。
 2. 任务树拖拽排序。
 3. 拖拽改变父子关系和整分支移动。
 4. 手机网页适配。
 5. SwiftUI iOS App。
 
-真实 AI 接入时不要把 API Key 写入前端，应通过后端代理调用。
+真实 AI 已通过 Supabase Edge Function 接入，DeepSeek API Key 只允许保存在 Supabase secret 中。
 
 ## 回归检查
 

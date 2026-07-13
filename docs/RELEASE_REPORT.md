@@ -78,7 +78,7 @@ Authentication → URL Configuration：
 ## 本地测试结果
 
 - JS 语法检查：通过。
-- `node --test tests/*.test.mjs`：8/8 通过，0 失败。
+- `node --test tests/*.test.mjs`：10/10 通过，0 失败。
 - Pages artifact 本地组装、版本占位替换、YAML 解析：通过。
 - 根地址和 `#/doing`：通过。
 - 旧 workspace URL 兼容跳转：通过。
@@ -103,7 +103,8 @@ Authentication → URL Configuration：
 - 新图片以内联 base64/JSON 保存，每张约 300KB、每条最多 4 张，完整状态限制约 4MB；旧 Storage path 只做兼容读取。
 - 离线冲突采用“本地 pending 优先、随后 upsert”的简单策略，没有多设备字段级合并。
 - Supabase SDK 仍从 jsDelivr 加载；完全断网时已打开的页面可继续使用本地状态，但首次加载依赖该 CDN 或进入云端不可用提示。
-- 本版不接真实 AI、Electron、移动端或新的 Supabase Storage。
+- 首页真实 AI 已实现为 Supabase Edge Function → DeepSeek；生产调用仍需先在 Supabase 配置 `DEEPSEEK_API_KEY` 并部署函数，AI 仅对登录用户开放。
+- 本版不接 Electron、移动端或新的 Supabase Storage。
 
 ## 后续建议（不在本次继续扩展）
 
@@ -111,3 +112,4 @@ Authentication → URL Configuration：
 2. 从普通网络浏览器打开正式 URL，补充真实公网交互确认。
 3. 全部通过后再创建并推送 `submission-v1` 标签。
 4. 数据量接近限制时，再单独规划 Supabase Storage 图片迁移和冲突策略。
+5. 按 `docs/AI_INTEGRATION.md` 配置已轮换的 DeepSeek key、部署 `flowtree-ai`，再用真实登录账号完成一次线上 AI 整理验收。

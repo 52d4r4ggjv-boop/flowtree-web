@@ -54,6 +54,10 @@ Authentication → URL Configuration：
 
 前端只允许使用 publishable key 或 anon key，禁止使用 service role key。
 
+## DeepSeek Edge Function
+
+首页 AI 不是由 GitHub Pages 直接调用 DeepSeek。浏览器只调用 Supabase Edge Function `flowtree-ai`，函数验证登录 session 后才读取服务端的 `DEEPSEEK_API_KEY`。完整配置、部署和验收步骤见 [`AI_INTEGRATION.md`](AI_INTEGRATION.md)。DeepSeek 密钥不得写入 `cloud-config.js`、GitHub Actions 文件或任何静态资源。
+
 ## Supabase 数据库设置
 
 在 Supabase SQL Editor 执行 `supabase/migrations/001_user_states.sql`（仓库根目录的 `supabase-schema.sql` 是同一份兼容副本）。脚本会：

@@ -11,7 +11,7 @@ FlowTree submission-v1 使用一个统一状态对象。登录用户在 `public.
 | `projects` | array | 项目/看板及顶层任务顺序、插旗任务 |
 | `tasks` | object | 以 task id 为键的任务实体 |
 | `histories` | array | 创建、更新、进展、卡点、完成、番茄钟等历史 |
-| `pendingAIItems` | array | 本地模拟 AI 整理后等待用户确认的内容 |
+| `pendingAIItems` | array | DeepSeek 整理后等待用户确认的临时内容；确认前不会进入任务树或记事本 |
 | `dailyBoard` | object | 当日任务、完成项与置顶顺序 |
 | `notes` | array | 全局记录和任务记录，包括富文本与图片 |
 | `recentInputs` | array | 首页最近五次输入 |

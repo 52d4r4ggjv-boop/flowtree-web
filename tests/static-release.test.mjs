@@ -74,3 +74,23 @@ test("state schema, storage API, and RLS migration are present", async () => {
   assert.match(app, /function createEmptyGuestState\(\)/);
   assert.match(app, /const initial = createEmptyGuestState\(\)/);
 });
+
+test("DeepSeek is called only through an authenticated Edge Function", async () => {
+  const [app, edgeFunction, supabaseConfig, aiDocs] = await Promise.all([
+    read("app.js"),
+    read("supabase/functions/flowtree-ai/index.ts"),
+    read("supabase/config.toml"),
+    read("docs/AI_INTEGRATION.md"),
+  ]);
+  assert.match(app, /functions\.invoke\("flowtree-ai"/);
+  assert.doesNotMatch(app, /api\.deepseek\.com/);
+  assert.match(edgeFunction, /Deno\.env\.get\("DEEPSEEK_API_KEY"\)/);
+  assert.match(edgeFunction, /https:\/\/api\.deepseek\.com\/chat\/completions/);
+  assert.match(edgeFunction, /deepseek-v4-flash/);
+  assert.match(edgeFunction, /\/auth\/v1\/user/);
+  assert.match(edgeFunction, /AUTH_REQUIRED/);
+  assert.match(edgeFunction, /response_format:\s*\{ type: "json_object" \}/);
+  assert.match(supabaseConfig, /\[functions\.flowtree-ai\]/);
+  assert.match(supabaseConfig, /verify_jwt = false/);
+  assert.doesNotMatch([app, edgeFunction, aiDocs].join("\n"), /sk-[A-Za-z0-9_-]{20,}/);
+});
