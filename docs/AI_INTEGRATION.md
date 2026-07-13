@@ -24,16 +24,16 @@
 ```bash
 supabase login
 supabase link --project-ref fvutzkogqyemoxkfvdzd
-supabase functions deploy flowtree-ai --no-verify-jwt
+supabase functions deploy flowtree-ai
 ```
 
-`--no-verify-jwt` 是有意设置：函数需要正确响应浏览器预检，并在函数内部调用 Supabase Auth `/auth/v1/user` 验证真实用户 access token。缺少或无效 token 仍会返回 `401`，访客无法调用 DeepSeek。
+函数使用双重鉴权：Supabase Edge Gateway 先校验登录用户 JWT，函数内部再调用 Supabase Auth `/auth/v1/user` 验证真实用户 access token。缺少或无效 token 会返回 `401`，访客无法调用 DeepSeek。
 
 也可以在本地通过不提交的环境文件测试：
 
 ```bash
 cp supabase/functions/.env.example supabase/functions/.env.local
-supabase functions serve flowtree-ai --env-file supabase/functions/.env.local --no-verify-jwt
+supabase functions serve flowtree-ai --env-file supabase/functions/.env.local
 ```
 
 把真实密钥只填入 `.env.local`。该文件已被 `.gitignore` 排除。
