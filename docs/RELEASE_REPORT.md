@@ -6,9 +6,9 @@
 
 - 版本名：`flowtree-v1`
 - 本地发布候选提交：`6c0397c`（`dev`）
-- 远端 `main` 部署提交：`195bca90272277f5cf13b8488cd880ca45aaa3ce`
+- 应用发布基线（PR #1 merge）：`195bca90272277f5cf13b8488cd880ca45aaa3ce`
 - 正式 URL：<https://52d4r4ggjv-boop.github.io/flowtree-web/>
-- 当前线上版本：GitHub Pages Actions 部署，commit `195bca90272277f5cf13b8488cd880ca45aaa3ce`，2026-07-13 部署成功。
+- 应用发布基线已由 GitHub Pages Actions 于 2026-07-13 部署成功；后续仅更新验收文档时，完整部署 SHA 会随文档提交前进。
 
 ## 实际修改文件
 
@@ -89,7 +89,7 @@ Authentication → URL Configuration：
 
 ## 线上测试结果
 
-- GitHub Actions build/deploy：通过，部署 commit 为 `195bca90272277f5cf13b8488cd880ca45aaa3ce`。
+- GitHub Actions build/deploy：通过，首个应用发布基线 commit 为 `195bca90272277f5cf13b8488cd880ca45aaa3ce`。
 - 实际 Pages artifact：入口、`app.js`、`state-storage.js`、`styles.css`、兼容入口和文档均存在。
 - `version.json`：版本 `flowtree-v1`、commit `195bca90272277f5cf13b8488cd880ca45aaa3ce`、部署时间 `2026-07-13T05:56:45Z`。
 - cache busting：主要 JS/CSS 均使用完整部署 SHA，未残留版本占位符。
