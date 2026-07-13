@@ -1,6 +1,7 @@
 flowtree.zip
 _site/
 .DS_Store
+/.env.local
 supabase/.temp/
 supabase/functions/.env*
 !supabase/functions/.env.example
