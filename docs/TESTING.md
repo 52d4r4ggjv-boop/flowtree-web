@@ -35,4 +35,6 @@ node --test tests/*.test.mjs
 - 使用两个真实测试账号验证注册、session 刷新恢复、退出清屏、同账号跨浏览器恢复和账号间 RLS 隔离。
 - push `main` 后检查 GitHub Actions deploy job、正式 URL 资源状态和线上 `version.json`。
 
+2026-07-13 外部状态：GitHub Pages API 显示现有站点为 `legacy` 构建且 commit `e12a0670...` 状态 `built`。当前 GitHub CLI token 缺少 `workflow` scope，设备授权端点超时，因此新版 workflow 尚未推送，远端 `main` 未移动。
+
 这些外部验收未全部通过前，不创建 `submission-v1` 标签。
