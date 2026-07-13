@@ -53,3 +53,15 @@ Authentication → URL Configuration：
   - `http://127.0.0.1:8799/index.html`
 
 前端只允许使用 publishable key 或 anon key，禁止使用 service role key。
+
+## Supabase 数据库设置
+
+在 Supabase SQL Editor 执行 `supabase/migrations/001_user_states.sql`（仓库根目录的 `supabase-schema.sql` 是同一份兼容副本）。脚本会：
+
+1. 创建 `public.flowtree_user_states`；
+2. 开启 RLS 并创建仅允许 `auth.uid() = user_id` 的 select/insert/update 策略；
+3. 撤销 `anon` 对表的权限；
+4. 如果旧表 `public.flowtree_user_state` 存在，把较新的旧数据复制到新表；
+5. 保持脚本可重复执行。
+
+执行后在 Table Editor 确认 RLS 为 Enabled。submission-v1 不创建新的 Storage bucket；新图片以内联压缩数据保存在统一 JSON 状态中，旧 `path` 图片仍保持兼容读取。
