@@ -209,6 +209,22 @@ h3 {
   justify-content: flex-end;
 }
 
+.backup-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 850;
+}
+
+.backup-button:hover {
+  color: var(--ink);
+  border-color: rgba(54, 114, 96, 0.35);
+}
+
 .sync-status {
   color: var(--muted);
   font-size: 0.7rem;
@@ -1991,7 +2007,6 @@ button.breadcrumb-task:hover {
 
 .workspace-thread-card-head,
 .workspace-card-footer,
-.workspace-floating-panel header,
 .workspace-drawer-head {
   display: flex;
   gap: 12px;
@@ -2250,59 +2265,6 @@ button.breadcrumb-task:hover {
   color: var(--muted);
   font-size: 0.72rem;
   white-space: nowrap;
-}
-
-.workspace-floating-button {
-  position: fixed;
-  right: 28px;
-  bottom: 92px;
-  z-index: 70;
-  display: grid;
-  width: 72px;
-  height: 72px;
-  place-items: center;
-  border: 1px solid rgba(54, 114, 96, 0.28);
-  border-radius: 50%;
-  background: var(--green);
-  color: white;
-  box-shadow: 0 18px 34px rgba(47, 42, 33, 0.2);
-}
-
-.workspace-floating-button span {
-  font-size: 1.15rem;
-  line-height: 1;
-}
-
-.workspace-floating-button strong {
-  margin-top: -12px;
-  font-size: 0.76rem;
-}
-
-.workspace-floating-panel {
-  position: fixed;
-  right: 28px;
-  bottom: 92px;
-  z-index: 70;
-  display: grid;
-  gap: 12px;
-  width: 360px;
-  padding: 15px;
-  border: 1px solid rgba(65, 107, 159, 0.28);
-  border-radius: 8px;
-  background: #eef4ff;
-  box-shadow: 0 18px 46px rgba(47, 42, 33, 0.18);
-}
-
-.workspace-floating-panel label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 0.76rem;
-}
-
-.workspace-floating-panel textarea {
-  min-height: 116px;
-  background: rgba(255, 254, 250, 0.92);
 }
 
 .workspace-item-grid {
