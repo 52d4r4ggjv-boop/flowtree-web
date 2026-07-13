@@ -1,13 +1,14 @@
 # FlowTree submission-v1 交付报告（Release Candidate）
 
-状态：本地实现与本地验收完成；Supabase 后台 SQL、双账号测试和新版线上部署尚未完成，因此未创建 `submission-v1` 标签。
+状态：实现、本地验收、Supabase SQL 和 GitHub Pages Actions 部署已完成；双真实账号云端验收仍受邮箱确认限制，因此尚未创建 `submission-v1` 标签。
 
 ## 版本
 
 - 版本名：`flowtree-v1`
-- 应用代码提交：`fa23c0e`（`dev`）
+- 本地发布候选提交：`6c0397c`（`dev`）
+- 远端 `main` 部署提交：`195bca90272277f5cf13b8488cd880ca45aaa3ce`
 - 正式 URL：<https://52d4r4ggjv-boop.github.io/flowtree-web/>
-- 当前线上基线：GitHub Pages `legacy` 构建，commit `e12a0670aa1337ada94c1c61aaa7237caabc6236`，2026-07-06 构建成功；它还不是本报告中的 release candidate。
+- 当前线上版本：GitHub Pages Actions 部署，commit `195bca90272277f5cf13b8488cd880ca45aaa3ce`，2026-07-13 部署成功。
 
 ## 实际修改文件
 
@@ -34,9 +35,9 @@
 
 `cloud.js` 未改写；已确认 Supabase client 明确设置 `persistSession`、`autoRefreshToken`、`detectSessionInUrl` 为 `true`。
 
-## Supabase 需要手动执行
+## Supabase SQL
 
-在 SQL Editor 执行完整文件：
+已在 SQL Editor 执行完整文件：
 
 `supabase/migrations/001_user_states.sql`
 
@@ -63,17 +64,16 @@ Authentication → URL Configuration：
   - `http://127.0.0.1:8799/`
   - `http://127.0.0.1:8799/index.html`
 
-## GitHub 需要手动设置/解除阻塞
+## GitHub Pages 与 Actions
 
-当前 Pages API 显示 `build_type: legacy`、source `main /`。新版需要 Settings → Pages → Source 改为 **GitHub Actions**。
+已完成：
 
-当前环境的 GitHub CLI token 缺少 `workflow` scope，且设备授权端点持续超时，所以 `.github/workflows/pages.yml` 尚不能推送。需要在网络正常的本机终端执行：
-
-```bash
-gh auth refresh -h github.com -s workflow
-```
-
-完成后回到本任务继续，由 Codex 重新核对远端 main 后推送 `dev`、合并并部署。不要直接 force push；远端与本地早期提交 SHA 不同但基线树相同，应继续使用已准备的安全 Git Data API/正常 fetch 后的合并流程。
+- GitHub CLI 获得 `workflow` scope；
+- 远端 `dev` 建立并通过 PR #1 合并到 `main`；
+- Pages Source 切换为 **GitHub Actions**；
+- workflow run `29227566930` 的 build/deploy jobs 均成功；
+- deployment `5419909935` 状态为 `success`，环境 URL 为正式地址；
+- Pages API 状态为 `built`、`build_type: workflow`、HTTPS enforced。
 
 ## 本地测试结果
 
@@ -89,9 +89,14 @@ gh auth refresh -h github.com -s workflow
 
 ## 线上测试结果
 
-- 现有正式 URL 的 Pages API 状态为 `built`，最近成功 commit 为 `e12a0670...`。
-- 新版 Actions、version.json、资源 404、线上访客/登录/离线同步：尚未部署，因此未声称通过。
-- Supabase 双真实账号隔离、跨浏览器恢复：需要先执行 SQL 并提供/创建测试账号后验证。
+- GitHub Actions build/deploy：通过，部署 commit 为 `195bca90272277f5cf13b8488cd880ca45aaa3ce`。
+- 实际 Pages artifact：入口、`app.js`、`state-storage.js`、`styles.css`、兼容入口和文档均存在。
+- `version.json`：版本 `flowtree-v1`、commit `195bca90272277f5cf13b8488cd880ca45aaa3ce`、部署时间 `2026-07-13T05:56:45Z`。
+- cache busting：主要 JS/CSS 均使用完整部署 SHA，未残留版本占位符。
+- 实际部署 artifact 浏览器回归：根路由、访客新增、刷新恢复、删除、旧 URL 跳转、版本显示和控制台检查通过。
+- 当前执行环境直连 `github.io` 时 TLS/页面导航超时；GitHub deployment API 明确返回正式环境 `success`，但未声称完成真实公网浏览器交互。
+- Supabase 表存在，未登录 REST 请求返回 401 permission denied，匿名读取保护通过。
+- Auth 公开配置显示 Email 已启用、signup 未禁用、`mailer_autoconfirm: false`。保留测试域注册被拒绝且未创建账号；为避免向不相关真实邮箱发送确认邮件，双真实账号隔离、跨浏览器恢复仍待专用账号验证。
 
 ## 已知限制
 
@@ -102,7 +107,7 @@ gh auth refresh -h github.com -s workflow
 
 ## 后续建议（不在本次继续扩展）
 
-1. 完成 GitHub `workflow` scope 和 Pages Source 设置后部署。
-2. 执行 SQL，并按 `docs/TESTING.md` 用两个账号完成外部验收。
+1. 提供两个已确认的专用测试账号，或临时关闭邮箱确认后，按 `docs/TESTING.md` 完成双账号外部验收。
+2. 从普通网络浏览器打开正式 URL，补充真实公网交互确认。
 3. 全部通过后再创建并推送 `submission-v1` 标签。
 4. 数据量接近限制时，再单独规划 Supabase Storage 图片迁移和冲突策略。
