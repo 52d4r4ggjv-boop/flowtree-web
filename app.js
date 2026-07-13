@@ -3512,6 +3512,12 @@ function getAIErrorMessage(error, data) {
   if (status === 401 || code === "AUTH_REQUIRED") return "登录状态已失效，请重新登录后再试。";
   if (status === 429 || code === "RATE_LIMITED") return "AI 请求有点频繁，请稍后再试。";
   if (code === "AI_NOT_CONFIGURED") return "AI 服务尚未完成密钥配置，请联系管理员。";
+  if (code === "AI_KEY_INVALID") return "DeepSeek 密钥无效，请管理员更新 API Key 后重试。";
+  if (code === "AI_BALANCE_EMPTY") return "DeepSeek 账户余额不足，请充值后重试。";
+  if (code === "AI_PROVIDER_RATE_LIMITED") return "DeepSeek 当前请求繁忙，请稍后再试。";
+  if (code === "AI_REQUEST_REJECTED") return "DeepSeek 拒绝了本次请求，请管理员检查函数参数。";
+  if (code === "AI_PROVIDER_UNAVAILABLE") return "DeepSeek 服务暂时不可用，请稍后重试。";
+  if (code === "INVALID_AI_RESPONSE") return "AI 返回内容无法识别，本次草稿仍已保留，请重试。";
   if (code === "INPUT_TOO_LONG") return "这次输入太长了，请缩短后分几次整理。";
   if (code === "AI_TIMEOUT") return "AI 响应超时，本次草稿仍已保留，请稍后重试。";
   if (!navigator.onLine) return "当前网络不可用，本次草稿仍已保留。";

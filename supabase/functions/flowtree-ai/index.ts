@@ -2,7 +2,7 @@ const DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions";
 const DEFAULT_MODEL = "deepseek-v4-flash";
 const MAX_INPUT_LENGTH = 6000;
 const MAX_ITEMS = 12;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 60_000;
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT = 8;
 const PRODUCTION_ORIGIN = "https://52d4r4ggjv-boop.github.io";
@@ -41,6 +41,14 @@ function jsonResponse(origin: string, status: number, body: JsonRecord): Respons
       "Cache-Control": "no-store",
     },
   });
+}
+
+function deepSeekError(status: number): { status: number; code: string } {
+  if (status === 400 || status === 422) return { status: 502, code: "AI_REQUEST_REJECTED" };
+  if (status === 401) return { status: 503, code: "AI_KEY_INVALID" };
+  if (status === 402) return { status: 503, code: "AI_BALANCE_EMPTY" };
+  if (status === 429) return { status: 429, code: "AI_PROVIDER_RATE_LIMITED" };
+  return { status: 503, code: "AI_PROVIDER_UNAVAILABLE" };
 }
 
 function cleanText(value: unknown, maxLength: number): string {
@@ -220,10 +228,12 @@ Deno.serve(async (request: Request) => {
   clearTimeout(timeout);
 
   if (!deepSeekResponse.ok) {
-    console.error("DeepSeek request failed", { status: deepSeekResponse.status });
-    const status = deepSeekResponse.status === 429 ? 429 : 502;
-    const code = deepSeekResponse.status === 429 ? "RATE_LIMITED" : "AI_UNAVAILABLE";
-    return jsonResponse(origin, status, { error: "AI request failed", code });
+    const failure = deepSeekError(deepSeekResponse.status);
+    console.error("DeepSeek request failed", {
+      status: deepSeekResponse.status,
+      requestId: deepSeekResponse.headers.get("x-request-id") || "",
+    });
+    return jsonResponse(origin, failure.status, { error: "AI request failed", code: failure.code });
   }
 
   const completion = await deepSeekResponse.json().catch(() => null);

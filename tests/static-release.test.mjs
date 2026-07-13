@@ -90,6 +90,9 @@ test("DeepSeek is called only through an authenticated Edge Function", async () 
   assert.match(edgeFunction, /\/auth\/v1\/user/);
   assert.match(edgeFunction, /AUTH_REQUIRED/);
   assert.match(edgeFunction, /response_format:\s*\{ type: "json_object" \}/);
+  assert.match(edgeFunction, /AI_KEY_INVALID/);
+  assert.match(edgeFunction, /AI_BALANCE_EMPTY/);
+  assert.match(app, /DeepSeek 密钥无效/);
   assert.match(supabaseConfig, /\[functions\.flowtree-ai\]/);
   assert.match(supabaseConfig, /verify_jwt = true/);
   assert.doesNotMatch([app, edgeFunction, aiDocs].join("\n"), /sk-[A-Za-z0-9_-]{20,}/);
