@@ -298,6 +298,7 @@ const els = {
   taskContextMenu: document.querySelector("#taskContextMenu"),
   appVersion: document.querySelector("#appVersion"),
   guestNotice: document.querySelector("#guestNotice"),
+  resetDataButton: document.querySelector('[data-action="reset-demo"]'),
   backupFileInput: document.querySelector("#backupFileInput"),
   authGate: document.querySelector("#authGate"),
   authTitle: document.querySelector("#authTitle"),
@@ -512,6 +513,10 @@ function normalizeState(rawState) {
   return normalizeV2(migrateState(rawState));
 }
 
+function createEmptyGuestState() {
+  return normalizeState(createDefaultState());
+}
+
 function loadLegacyWorkspaceState() {
   try {
     const saved = JSON.parse(localStorage.getItem(WORKSPACE_DEMO_KEY) || "null");
@@ -531,19 +536,12 @@ function withLegacyWorkspace(rawState) {
 function loadState() {
   try {
     const stored = window.FlowTreeStorage?.loadGuestState();
-    if (stored) return normalizeState(withLegacyWorkspace(stored));
-
-    const v1 = localStorage.getItem(STORAGE_KEY_V1);
-    if (v1) {
-      const migrated = normalizeState(withLegacyWorkspace(JSON.parse(v1)));
-      window.FlowTreeStorage?.saveGuestState(migrated);
-      return migrated;
-    }
+    if (stored) return normalizeState(stored);
   } catch (error) {
     console.warn("FlowTree guest state could not be loaded", error);
   }
 
-  const initial = createInitialState();
+  const initial = createEmptyGuestState();
   window.FlowTreeStorage?.saveGuestState(initial);
   return initial;
 }
@@ -1421,6 +1419,11 @@ function scheduleSignedOutGate(message = getSignedOutPrompt(), delayMs = 2200, t
 
 function updateAccountUI() {
   const signedIn = Boolean(cloudUser);
+  if (els.resetDataButton) {
+    const resetLabel = isGuestMode ? "清空访客数据" : "重置示例数据";
+    els.resetDataButton.title = resetLabel;
+    els.resetDataButton.setAttribute("aria-label", resetLabel);
+  }
   els.accountButton?.classList.toggle("hidden", !signedIn);
   if (!signedIn) return;
   const email = cloudUser.email || "账户";
@@ -2205,7 +2208,47 @@ function getWorkspaceThreads() {
 }
 
 function getWorkspaceItems() {
-  return workspaceItems.map((item) => {
+  const sourceItems = isGuestMode
+    ? state.projects.flatMap((project) =>
+        getProjectCurrentTasks(project).map((task) => {
+          const latestProgress = getLatestTaskHistory(task.id, "progress_note");
+          const latestStuck = getLatestTaskHistory(task.id, "stuck_note");
+          return {
+            id: task.id,
+            title: task.title,
+            threadId: project.id,
+            threadName: project.name,
+            isForeground: false,
+            isToday: state.dailyBoard.todayTaskIds.includes(task.id) || task.plannedDate === TODAY,
+            lastStoppedSummary: latestProgress?.content?.done || "还没有标记上次做到哪里。",
+            nextStep: task.nextAction || latestProgress?.content?.nextAction || "还没有填写下一步。",
+            blocker: latestStuck?.content?.stuckPoint || "暂无卡点。",
+            timePressure: task.deadlineDate
+              ? `截止 ${task.deadlineDate}${task.deadlineTime ? ` ${task.deadlineTime}` : ""}`
+              : task.plannedDate
+                ? `计划 ${task.plannedDate}${task.plannedTime ? ` ${task.plannedTime}` : ""}`
+                : "未设置时间",
+            updatedAt: formatDateTime(task.updatedAt || task.createdAt),
+            localPath: getTaskPath(task).map((entry) => entry.title),
+            children: (task.childIds || []).map(getTask).filter(Boolean).map((child) => child.title),
+            contextCards: [],
+            notes: state.notes
+              .filter((note) => note.taskId === task.id)
+              .map((note) => ({
+                id: note.id,
+                content: note.content || "",
+                createdAt: formatDateTime(note.createdAt),
+                isSystem: false,
+                hasLink: /https?:\/\//i.test(note.content || ""),
+                hasImage: Boolean(note.images?.length),
+                tags: note.tags || [],
+              })),
+          };
+        })
+      )
+    : workspaceItems;
+
+  return sourceItems.map((item) => {
     const overrides = workspaceDemo.itemFields[item.id] || {};
     const explicitForeground = workspaceDemo.foregroundId && workspaceDemo.foregroundId !== "inbox";
     return {
@@ -2297,13 +2340,26 @@ function renderWorkspaceDemo() {
           <p>这里放你现在摊开的几条线。</p>
         </div>
         <div class="page-actions">
-          <button class="secondary-button" type="button" data-action="workspace-demo-noop">添加到工作台</button>
+          <button class="secondary-button" type="button" data-action="${isGuestMode ? "quick-doing-task" : "workspace-demo-noop"}">添加到工作台</button>
         </div>
       </header>
 
-      <div class="workspace-item-grid">
-        ${items.map(renderWorkspaceThreadCard).join("")}
-      </div>
+      ${
+        items.length
+          ? `<div class="workspace-item-grid">${items.map(renderWorkspaceThreadCard).join("")}</div>`
+          : `
+            <div class="empty-state doing-empty">
+              <div>
+                <h2>工作台还是空的</h2>
+                <p>从第一项真正要推进的任务开始，它会保存在当前浏览器。</p>
+                <div class="page-actions">
+                  <button class="primary-button" type="button" data-action="quick-doing-task">创建第一项任务</button>
+                  <button class="secondary-button" type="button" data-action="navigate-route" data-value="boards">先创建总任务看板</button>
+                </div>
+              </div>
+            </div>
+          `
+      }
     </section>
   `;
 }
@@ -4114,13 +4170,15 @@ function renderScheduleFields(task = {}) {
 }
 
 function openQuickDailyForm() {
+  const projectOptions = state.projects.map((project) => `<option value="${project.id}">${escapeHtml(project.name)}</option>`).join("");
   openForm({
     kind: "quick-daily",
     title: "临时添加今日任务",
     eyebrow: "Today",
     submitLabel: "添加到今天",
     body: `
-      <div class="field"><label>总任务看板</label><select name="projectId" required>${state.projects.map((project) => `<option value="${project.id}">${escapeHtml(project.name)}</option>`).join("")}</select></div>
+      <div class="field"><label>总任务看板</label><select name="projectId" required>${projectOptions}<option value="__new__">+ 新建总任务看板</option></select></div>
+      <div class="field"><label>新看板名称（选择新建时填写）</label><input name="newProjectName" placeholder="例如：个人计划" /></div>
       <div class="field"><label>任务名称</label><input name="title" required autofocus /></div>
     `,
   });
@@ -4307,10 +4365,24 @@ function handleFormSubmit(event) {
   }
 
   if (activeForm.kind === "quick-daily") {
-    const projectId = data.get("projectId");
     const title = String(data.get("title") || "").trim();
-    if (!title || !getProject(projectId)) return;
-    const task = createTask({ title, projectId, source: "temporary" });
+    if (!title) return;
+    let project = null;
+    if (data.get("projectId") === "__new__") {
+      const name = String(data.get("newProjectName") || "").trim();
+      if (!name) {
+        showToast("请填写新看板名称。");
+        return;
+      }
+      project = createProject(name);
+    } else {
+      project = getProject(String(data.get("projectId") || ""));
+    }
+    if (!project) {
+      showToast("请先选择所属看板。");
+      return;
+    }
+    const task = createTask({ title, projectId: project.id, source: "temporary" });
     addTaskToToday(task.id, "temporary");
     closeForm();
     render();
@@ -5415,19 +5487,31 @@ async function handleAction(action, trigger) {
     if (task) openProject(task.projectId, task.id);
   }
   if (action === "reset-demo") {
+    const resetGuest = isGuestMode;
     openChoiceDialog({
-      title: "重置示例数据",
+      title: resetGuest ? "清空访客数据" : "重置示例数据",
       eyebrow: "Local data",
       choices: [
-        { action: "confirm-reset-demo", id: "", title: "确认重置", description: cloudReady ? "当前账户中的 FlowTree 数据会被示例数据覆盖。" : "当前浏览器中的 FlowTree 数据会被示例数据覆盖。" },
+        {
+          action: "confirm-reset-demo",
+          id: "",
+          title: resetGuest ? "确认清空" : "确认重置",
+          description: resetGuest
+            ? "只清空当前浏览器的新访客数据；旧访客备份和登录账号数据不会被删除。"
+            : cloudReady
+              ? "当前账户中的 FlowTree 数据会被示例数据覆盖。"
+              : "当前浏览器中的 FlowTree 数据会被示例数据覆盖。",
+        },
       ],
     });
   }
   if (action === "confirm-reset-demo") {
-    state = createInitialState();
+    state = isGuestMode ? createEmptyGuestState() : createInitialState();
+    syncWorkspaceStateAlias();
     saveState();
     closeForm();
     navigate("home");
+    if (isGuestMode) showToast("访客数据已清空。");
   }
   if (action === "sign-up") await submitAuth("signup");
   if (action === "request-password-reset") await requestPasswordReset();
