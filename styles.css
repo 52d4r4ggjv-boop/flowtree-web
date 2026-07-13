@@ -225,6 +225,13 @@ h3 {
   border-color: rgba(54, 114, 96, 0.35);
 }
 
+.app-version {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
 .sync-status {
   color: var(--muted);
   font-size: 0.7rem;

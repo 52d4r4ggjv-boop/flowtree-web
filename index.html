@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FlowTree 任务树洞</title>
-    <link rel="stylesheet" href="styles.css?v=20260712-local-backup" />
+    <link rel="stylesheet" href="styles.css?v=__FLOWTREE_VERSION__" />
   </head>
   <body>
     <header class="app-header">
@@ -25,6 +25,7 @@
       </nav>
 
       <div class="header-actions">
+        <span class="app-version" id="appVersion" title="当前部署版本">FlowTree v1</span>
         <span class="sync-status" id="syncStatus" aria-live="polite">仅本机</span>
         <button class="account-button hidden" id="accountButton" type="button" data-action="sign-out" title="退出登录">
           <span class="account-avatar" id="accountAvatar" aria-hidden="true">U</span>
@@ -132,6 +133,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="cloud-config.js"></script>
     <script src="cloud.js"></script>
-    <script src="app.js?v=20260712-local-backup"></script>
+    <script src="app.js?v=__FLOWTREE_VERSION__"></script>
   </body>
 </html>

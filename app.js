@@ -6,6 +6,7 @@ const LEGACY_CLAIMED_KEY = "flowtree_legacy_claimed_v1";
 const LAST_CLOUD_USER_KEY = "flowtree_last_cloud_user_v1";
 const PASSWORD_RESET_REQUEST_KEY = "flowtree_password_reset_request_v1";
 const TODAY = new Date().toISOString().slice(0, 10);
+const FALLBACK_APP_VERSION = "flowtree-v1-local";
 
 const urgencyLabels = {
   today: "今天",
@@ -288,6 +289,7 @@ const els = {
   formActions: document.querySelector("#formActions"),
   toast: document.querySelector("#toast"),
   taskContextMenu: document.querySelector("#taskContextMenu"),
+  appVersion: document.querySelector("#appVersion"),
   backupFileInput: document.querySelector("#backupFileInput"),
   authGate: document.querySelector("#authGate"),
   authTitle: document.querySelector("#authTitle"),
@@ -302,6 +304,31 @@ const els = {
   authSubmitButton: document.querySelector("#authSubmitButton"),
   authSecondaryActions: document.querySelector("#authSecondaryActions"),
 };
+
+async function loadAppVersion() {
+  if (!els.appVersion) return;
+  try {
+    const response = await fetch("version.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("Version metadata is unavailable");
+    const version = await response.json();
+    const shortSha = version.commit && version.commit !== "local" ? version.commit.slice(0, 7) : "local";
+    els.appVersion.textContent = `${version.version || "flowtree-v1"} · ${shortSha}`;
+    els.appVersion.title = version.deployedAt ? `部署时间：${formatDateTime(version.deployedAt)}` : "本地版本";
+  } catch (error) {
+    els.appVersion.textContent = FALLBACK_APP_VERSION;
+    els.appVersion.title = "本地版本";
+  }
+}
+
+async function removeLegacyServiceWorkers() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+  } catch (error) {
+    console.warn("Legacy service worker cleanup failed", error);
+  }
+}
 
 function nowIso() {
   return new Date().toISOString();
@@ -5372,6 +5399,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refreshCloudState();
 });
 
-if (!location.hash) location.hash = "#/home";
+if (!location.hash) location.hash = "#/doing";
+loadAppVersion();
+removeLegacyServiceWorkers();
 initializeCloud();
 ensureTimerInterval();
