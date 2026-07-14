@@ -257,6 +257,8 @@ let boardOrigin = "boards";
 let taskNoteDraftImages = {};
 let draggedTaskId = null;
 let lastDeletedStateSnapshot = null;
+let lastWorkspaceRemovalStateSnapshot = null;
+let workspaceRemovalMode = false;
 let pendingBackupImport = null;
 let workspaceDemo = normalizeWorkspaceDemoState(null);
 
@@ -2307,8 +2309,9 @@ function renderWorkspaceDemo() {
           <h1>工作台</h1>
           <p>这里放你现在摊开的几条线。</p>
         </div>
-        <div class="page-actions">
-          <button class="secondary-button" type="button" data-action="quick-doing-task">添加到工作台</button>
+        <div class="page-actions workspace-task-controls" aria-label="管理工作台任务">
+          <button class="workspace-task-icon-button add" type="button" data-action="open-workspace-task-picker" aria-label="增加任务" title="增加任务">＋</button>
+          <button class="workspace-task-icon-button remove${workspaceRemovalMode ? " active" : ""}" type="button" data-action="toggle-workspace-removal" aria-label="${workspaceRemovalMode ? "退出移出模式" : "移出任务"}" title="${workspaceRemovalMode ? "退出移出模式" : "移出任务"}" aria-pressed="${workspaceRemovalMode}">−</button>
         </div>
       </header>
 
@@ -2334,7 +2337,12 @@ function renderWorkspaceDemo() {
 
 function renderWorkspaceThreadCard(item) {
   return `
-    <article class="workspace-item-card" role="button" tabindex="0" data-action="open-workspace-thread" data-id="${escapeHtml(item.id)}">
+    <article class="workspace-item-card${workspaceRemovalMode ? " removal-mode" : ""}" role="button" tabindex="0" data-action="open-workspace-thread" data-id="${escapeHtml(item.id)}">
+      ${
+        workspaceRemovalMode
+          ? `<button class="workspace-card-remove-button" type="button" data-action="workspace-remove-task" data-id="${escapeHtml(item.id)}" aria-label="将${escapeHtml(item.title)}移出工作台" title="移出工作台">−</button>`
+          : ""
+      }
       <div class="workspace-item-card-context">
         <span>${escapeHtml(item.threadName)}</span>
         <span class="workspace-chip-row">
@@ -4154,6 +4162,93 @@ function openQuickDoingForm() {
   });
 }
 
+function openWorkspaceTaskPicker() {
+  const availableTasks = state.projects.flatMap((project) =>
+    getProjectTasks(project.id)
+      .filter((task) => task.status !== "completed" && !isProjectCurrentTask(project, task.id))
+      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+      .map((task) => ({ task, project }))
+  );
+  const renderRows = (items, action, buttonLabel, buttonClass = "secondary-button") =>
+    items
+      .map(
+        ({ task, project }) => `
+          <div class="workspace-task-manager-row">
+            <div>
+              <strong>${escapeHtml(task.title)}</strong>
+              <small>${escapeHtml(project.name)}</small>
+            </div>
+            <button class="${buttonClass}" type="button" data-action="${action}" data-id="${escapeHtml(task.id)}">${buttonLabel}</button>
+          </div>
+        `
+      )
+      .join("");
+
+  openForm({
+    kind: "workspace-task-picker",
+    title: "增加任务",
+    eyebrow: "Workspace",
+    hideSubmit: true,
+    body: `
+      <div class="workspace-task-manager-actions">
+        <button class="primary-button" type="button" data-action="quick-doing-task">+ 新建任务</button>
+      </div>
+      <section class="workspace-task-manager-section">
+        <h3>从任务看板添加</h3>
+        <div class="workspace-task-manager-list">
+          ${
+            availableTasks.length
+              ? renderRows(availableTasks, "workspace-add-task", "加入工作台")
+              : `<p class="workspace-task-manager-empty">没有其他可添加的未完成任务。</p>`
+          }
+        </div>
+      </section>
+    `,
+  });
+}
+
+function addExistingTaskToWorkspace(taskId) {
+  const task = getTask(taskId);
+  const project = getProject(task?.projectId);
+  if (!task || !project || task.status === "completed") {
+    showToast("这个任务暂时不能加入工作台。");
+    return;
+  }
+  if (!isProjectCurrentTask(project, task.id)) {
+    addProjectCurrentTask(project, task.id);
+    state.histories.push(makeHistory(task.id, project.id, "flagged", { source: "workspace_manager" }));
+    touchProject(project.id);
+  }
+  closeForm();
+  render();
+  showToast("已加入工作台。");
+}
+
+function removeTaskFromWorkspace(taskId) {
+  const task = getTask(taskId);
+  const project = getProject(task?.projectId);
+  if (!task || !project) return;
+  if (isProjectCurrentTask(project, task.id)) {
+    lastWorkspaceRemovalStateSnapshot = JSON.parse(JSON.stringify(state));
+    removeProjectCurrentTasks(project, [task.id]);
+    state.histories.push(makeHistory(task.id, project.id, "unflagged", { source: "workspace_manager" }));
+    touchProject(project.id);
+  }
+  if (!getWorkspaceItems().length) workspaceRemovalMode = false;
+  render();
+  showToast("已移出工作台，原任务仍保留。", "撤销", "undo-workspace-removal");
+}
+
+function undoWorkspaceRemoval() {
+  if (!lastWorkspaceRemovalStateSnapshot) return;
+  state = normalizeV2(lastWorkspaceRemovalStateSnapshot);
+  lastWorkspaceRemovalStateSnapshot = null;
+  workspaceRemovalMode = false;
+  saveState();
+  render();
+  showToast("已撤销移出。");
+}
+
 function openAddTaskForm(projectId, parentId = null, fromProjectCreation = false) {
   const project = getProject(projectId);
   const parent = getTask(parentId);
@@ -5260,7 +5355,7 @@ async function handleAction(action, trigger) {
   }
   if (action === "confirm-pending-task") confirmPendingTask(id);
   if (action === "confirm-pending-note") confirmPendingNote(id);
-  if (action === "open-workspace-thread") navigate(`doing/item/${id}`);
+  if (action === "open-workspace-thread" && !workspaceRemovalMode) navigate(`doing/item/${id}`);
   if (action === "workspace-return") navigate(getRoute().workspaceRoot || "doing");
   if (action === "workspace-select-task") {
     workspaceDemo.selectedTaskId = id;
@@ -5407,6 +5502,14 @@ async function handleAction(action, trigger) {
   if (action === "reopen-task") reopenTask(id);
   if (action === "quick-daily-task") openQuickDailyForm();
   if (action === "quick-doing-task") openQuickDoingForm();
+  if (action === "open-workspace-task-picker") openWorkspaceTaskPicker();
+  if (action === "toggle-workspace-removal") {
+    workspaceRemovalMode = !workspaceRemovalMode;
+    render({ persist: false });
+  }
+  if (action === "workspace-add-task") addExistingTaskToWorkspace(id);
+  if (action === "workspace-remove-task") removeTaskFromWorkspace(id);
+  if (action === "undo-workspace-removal") undoWorkspaceRemoval();
   if (action === "toggle-daily-pin") {
     state.dailyBoard.pinnedTaskIds = state.dailyBoard.pinnedTaskIds.includes(id)
       ? state.dailyBoard.pinnedTaskIds.filter((taskId) => taskId !== id)
@@ -5597,6 +5700,14 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     toggleRichCheckItem(checkBox);
     return;
+  }
+  if (
+    workspaceRemovalMode &&
+    !event.target.closest(".workspace-item-card") &&
+    !event.target.closest('[data-action="toggle-workspace-removal"]')
+  ) {
+    workspaceRemovalMode = false;
+    if (["doing", "workspaceDemo"].includes(getRoute().name)) render({ persist: false });
   }
   const trigger = event.target.closest("[data-action]");
   if (!trigger) {

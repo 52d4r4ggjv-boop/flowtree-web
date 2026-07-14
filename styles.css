@@ -1935,6 +1935,125 @@ button.breadcrumb-task:hover {
   color: var(--muted);
 }
 
+.workspace-task-manager-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+
+.workspace-task-manager-section + .workspace-task-manager-section {
+  margin-top: 22px;
+}
+
+.workspace-task-manager-section h3 {
+  margin: 0 0 5px;
+}
+
+.workspace-task-manager-section .field-hint {
+  margin: 0 0 10px;
+}
+
+.workspace-task-manager-list {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.workspace-task-manager-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.workspace-task-manager-row > div {
+  min-width: 0;
+}
+
+.workspace-task-manager-row strong,
+.workspace-task-manager-row small {
+  display: block;
+}
+
+.workspace-task-manager-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-task-manager-row small,
+.workspace-task-manager-empty {
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.workspace-task-controls {
+  gap: 8px;
+}
+
+.workspace-task-icon-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #ead7e5;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--accent);
+  box-shadow: var(--shadow-soft);
+  font-size: 1.35rem;
+  font-weight: 500;
+  line-height: 1;
+  transition: 140ms ease;
+}
+
+.workspace-task-icon-button:hover,
+.workspace-task-icon-button:focus-visible,
+.workspace-task-icon-button.active {
+  border-color: rgba(192, 41, 141, 0.42);
+  background: #fff1fa;
+  transform: translateY(-1px);
+}
+
+.workspace-task-icon-button.active {
+  color: #fff;
+  background: var(--accent);
+}
+
+.workspace-item-card.removal-mode {
+  position: relative;
+  cursor: default;
+}
+
+.workspace-card-remove-button {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(192, 41, 141, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--accent);
+  box-shadow: var(--shadow-soft);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.workspace-card-remove-button:hover,
+.workspace-card-remove-button:focus-visible {
+  color: #fff;
+  background: var(--accent);
+}
+
 .carryover-list {
   display: grid;
   gap: 9px;
@@ -2016,6 +2135,7 @@ button.breadcrumb-task:hover {
 
 .workspace-demo-header {
   align-items: end;
+  padding-right: 0;
 }
 
 .workspace-thread-grid {
